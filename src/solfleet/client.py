@@ -20,6 +20,7 @@ from solfleet.hardware import (
 from solfleet.miners import MinerSupervisor, argv_for
 from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
+from solfleet.provisioning import apply_client_setup
 from solfleet.safety import ThermalLimits, thermal_decision
 from solfleet.selection import select_workloads
 
@@ -157,11 +158,20 @@ class Controller:
 
     def step(self) -> str:
         now = self.clock()
+        if self.inventory is not None:
+            self.transport.report(self.status())
         ok, payload = self.transport.fetch()
         if not ok:
             self.verdict = Verdict.deny(f"Lost contact with the orchestrator ({payload}).")
         else:
             self.verdict = evaluate_permission(payload, machine_id=self.settings.machine_id, now=now)
+            try:
+                note = apply_client_setup(self.settings, payload)
+            except ValueError:
+                logger.warning("orchestrator setup was rejected")
+                note = None
+            if note:
+                logger.info(note)
 
         if self.inventory is None:
             self.supervisor.stop_all()
@@ -254,8 +264,21 @@ class Controller:
             },
             "nominal_watts": self.settings.nominal_watts,
             "mac": self.settings.mac,
+            "hardware": self._hardware_report(),
             "permission_allowed": self.verdict.allowed,
             "permission_reason": self.verdict.reason,
+        }
+
+    def _hardware_report(self) -> dict | None:
+        if self.inventory is None:
+            return None
+        return {
+            "cpu": True,
+            "gpus": [
+                {"vendor": gpu.vendor, "runtime_ok": gpu.runtime_ok}
+                for gpu in self.inventory.gpus
+                if gpu.vendor in {"nvidia", "amd"}
+            ],
         }
 
     def run(self) -> None:

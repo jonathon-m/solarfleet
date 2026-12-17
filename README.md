@@ -47,7 +47,7 @@ That script creates an unprivileged `ssmf` user, installs the controller, enable
 
 Miner binaries are not downloaded for you. Install [XMRig](https://github.com/xmrig/xmrig) at `/usr/local/bin/xmrig` for CPU RandomX, and [lolMiner](https://github.com/Lolliedieb/lolMiner-releases) at `/usr/local/bin/lolMiner` for NVIDIA and AMD GPUs. NVIDIA also needs a driver that makes `nvidia-smi` work. AMD needs a stack that makes `rocm-smi` succeed. A GPU with no runtime is reported and left idle.
 
-Wallets and the fleet token belong in `/etc/solfleet/secrets/client.yaml`, mode `0600`. Placeholder values are skipped. Do not commit that file.
+The fleet token belongs in `/etc/solfleet/secrets/client.yaml`, mode `0600`. Do not commit that file. Wallets are not copied onto the PC by hand. After the controller checks in, the app sends the addresses and pools that match the hardware it reported, and the shared temperature, core, and poll settings.
 
 Check a machine without starting a miner:
 
@@ -61,7 +61,7 @@ solfleet doctor --config /etc/solfleet/machine.yaml
 solfleet flash stage-addon --out ./dist/solfleet-addon
 ```
 
-Copy `dist/solfleet-addon` to the Home Assistant host as a local add-on named `solfleet`. Install it from the add-on store. Set the sensor entity ids and the same fleet token the PCs use. Leave the token blank to have one written to `/data/solfleet-token` on first start.
+Copy `dist/solfleet-addon` to the Home Assistant host as a local add-on named `solfleet`. Install it from the add-on store. Set the sensor entity ids, the Monero, Ravencoin, and Ergo wallets, and the same fleet token the PCs use. Leave the token blank to have one written to `/data/solfleet-token` on first start. A discovered PC receives only the wallets its CPU or GPUs can use, plus the pools and client options saved in the app.
 
 Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. The panel is served on port 8741. Point `solar_sensor` and `house_sensor` at watt entities, or set `grid_export_sensor` to a signed export entity (positive means the house is exporting). `min_battery_soc: -1` ignores the battery. `fleet_power_cap_watts: 0` disables the cap.
 

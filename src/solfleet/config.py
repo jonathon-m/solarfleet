@@ -70,6 +70,16 @@ class OrchestratorSettings:
     house_sensor: str | None = None
     battery_sensor: str | None = None
     grid_export_sensor: str | None = None
+    wallets: dict[str, str] = field(default_factory=dict)
+    pools: dict[str, str] = field(default_factory=dict)
+    reserve_cores: int = 1
+    cpu_temp_c: float = 90
+    gpu_temp_c: float = 83
+    resume_margin_c: float = 8
+    allow_concurrent_cpu_gpu: bool = True
+    cpu_enabled: bool = True
+    gpu_enabled: bool = True
+    client_poll_seconds: float = 15
 
     @classmethod
     def from_mapping(cls, data: dict) -> OrchestratorSettings:
@@ -109,12 +119,16 @@ class ClientSettings:
     pools: dict[str, str] = field(default_factory=dict)
     miner_binaries: dict[str, str] = field(default_factory=dict)
     mac: str | None = None
+    secrets_file: str | None = None
 
     @classmethod
     def from_file(cls, path: Path) -> ClientSettings:
+        from solfleet.provisioning import load_applied_file
+
         data = load_yaml(path)
         secrets_path = data.pop("secrets_file", None)
         if secrets_path:
+            data["secrets_file"] = str(secrets_path)
             secrets = load_yaml(Path(secrets_path))
             if secrets.get("token"):
                 data["token"] = secrets["token"]
@@ -122,6 +136,7 @@ class ClientSettings:
                 data["wallets"] = secrets["wallets"]
             if isinstance(secrets.get("pools"), dict):
                 data["pools"] = secrets["pools"]
+            data.update(load_applied_file(str(secrets_path)))
         miners = data.pop("miners", None)
         if isinstance(miners, dict):
             data["miner_binaries"] = {str(key): str(value) for key, value in miners.items()}

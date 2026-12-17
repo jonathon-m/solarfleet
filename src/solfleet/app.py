@@ -52,6 +52,19 @@ class OverrideIn(BaseModel):
     mode: str = Field(pattern="^(follow|allow|deny)$")
 
 
+class ClientSetupIn(BaseModel):
+    wallets: dict[str, str] | None = None
+    pools: dict[str, str] | None = None
+    reserve_cores: int | None = None
+    cpu_temp_c: float | None = None
+    gpu_temp_c: float | None = None
+    resume_margin_c: float | None = None
+    allow_concurrent_cpu_gpu: bool | None = None
+    cpu_enabled: bool | None = None
+    gpu_enabled: bool | None = None
+    client_poll_seconds: float | None = None
+
+
 def _authorized(request: Request, settings: OrchestratorSettings) -> bool:
     header = request.headers.get("authorization", "")
     if not header.startswith("Bearer ") or not settings.token:
@@ -148,6 +161,15 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         fleet.tick()
+        return fleet.overview()
+
+    @app.post("/api/client-setup")
+    async def client_setup(body: ClientSetupIn, request: Request):
+        _require_token(request, settings)
+        try:
+            fleet.update_client_setup(body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         return fleet.overview()
 
     @app.post("/api/machines")

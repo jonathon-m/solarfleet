@@ -147,6 +147,98 @@ def test_operator_shutdown_sets_the_flag(tmp_path):
     assert document["shutdown_requested"] is True
 
 
+def test_discovered_machine_receives_only_matching_wallets(tmp_path):
+    xmr = "DevSolfleetXMRWallet0001"
+    rvn = "DevSolfleetRVNWallet0001"
+    erg = "DevSolfleetERGWallet0001"
+    app, _service = _app(
+        tmp_path,
+        wallets={"XMR": xmr, "RVN": rvn, "ERG": "REPLACE_ME", "OTHER": "not-a-wallet"},
+        pools={"XMR": "pool.supportxmr.com:3333", "RVN": "rvn.2miners.com:6060"},
+        cpu_enabled=True,
+        gpu_enabled=True,
+    )
+    headers = {"Authorization": "Bearer fleet-token-unique"}
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/machines/rig-cpu/status",
+            headers=headers,
+            json={"machine_id": "rig-cpu", "name": "CPU", "hardware": {"cpu": True, "gpus": []}},
+        )
+        cpu = client.get("/api/v1/permission/rig-cpu", headers=headers).json()
+        assert cpu["config"]["wallets"] == {"XMR": xmr}
+        assert "RVN" not in cpu["config"]["wallets"]
+        assert rvn not in cpu["config"]["pools"].get("RVN", "")
+        assert cpu["config"]["poll_interval_seconds"] == 15
+
+        client.post(
+            "/api/v1/machines/rig-gpu/status",
+            headers=headers,
+            json={
+                "machine_id": "rig-gpu",
+                "hardware": {
+                    "cpu": True,
+                    "gpus": [
+                        {"vendor": "nvidia", "runtime_ok": True},
+                        {"vendor": "intel", "runtime_ok": True},
+                    ],
+                },
+            },
+        )
+        gpu = client.get("/api/v1/permission/rig-gpu", headers=headers).json()
+        assert gpu["config"]["wallets"]["XMR"] == xmr
+        assert gpu["config"]["wallets"]["RVN"] == rvn
+        assert "ERG" not in gpu["config"]["wallets"]
+        assert "ERG" in gpu["config"]["missing_wallets"]
+
+        client.post(
+            "/api/v1/machines/rig-dark/status",
+            headers=headers,
+            json={
+                "machine_id": "rig-dark",
+                "hardware": {"cpu": False, "gpus": [{"vendor": "amd", "runtime_ok": False}]},
+            },
+        )
+        dark = client.get("/api/v1/permission/rig-dark", headers=headers).json()
+        assert dark["config"]["wallets"] == {}
+
+        overview = client.get("/api/overview").json()
+        encoded = str(overview)
+        assert xmr not in encoded
+        assert rvn not in encoded
+        machine = next(item for item in overview["machines"] if item["machine_id"] == "rig-cpu")
+        assert machine["setup"]["discovered"] is True
+        assert machine["setup"]["coins"] == ["XMR"]
+        assert "Monero" in machine["setup"]["summary"]
+        assert overview["client_setup"]["wallets_set"]["XMR"] is True
+        assert overview["client_setup"]["wallets_set"]["ERG"] is False
+
+        unknown = client.get("/api/v1/permission/rig-new", headers=headers).json()
+        assert "config" not in unknown
+
+
+def test_client_setup_rejects_a_bad_wallet_and_keeps_the_old_one(tmp_path):
+    app, service = _app(tmp_path, wallets={"XMR": "DevSolfleetXMRWallet0001"})
+    with TestClient(app) as client:
+        refused = client.post(
+            "/api/client-setup",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"wallets": {"XMR": "wallet;rm"}},
+        )
+        assert refused.status_code == 400
+        assert service.settings.wallets["XMR"] == "DevSolfleetXMRWallet0001"
+        saved = client.post(
+            "/api/client-setup",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"wallets": {"RVN": "DevSolfleetRVNWallet0001"}, "reserve_cores": 2, "cpu_temp_c": 85},
+        )
+        assert saved.status_code == 200
+        assert "DevSolfleetRVNWallet0001" not in saved.text
+        assert service.settings.wallets["RVN"] == "DevSolfleetRVNWallet0001"
+        assert service.settings.reserve_cores == 2
+        assert service.settings.cpu_temp_c == 85
+
+
 def test_addon_options_disable_zero_cap_and_persist_token(tmp_path):
     mapping = options_to_mapping(
         {"fleet_power_cap_watts": 0, "min_battery_soc": -1, "solar_sensor": "sensor.pv", "house_sensor": "sensor.house"},
@@ -159,3 +251,12 @@ def test_addon_options_disable_zero_cap_and_persist_token(tmp_path):
     second = resolve_token({}, tmp_path)
     assert first == second
     assert len(first) > 16
+    mapped = options_to_mapping(
+        {"wallet_xmr": "DevSolfleetXMRWallet0001", "wallet_rvn": "", "reserve_cores": 0, "client_poll_seconds": 20},
+        token="abc",
+    )
+    assert mapped["wallets"]["XMR"] == "DevSolfleetXMRWallet0001"
+    assert mapped["wallets"]["RVN"] == ""
+    assert mapped["reserve_cores"] == 0
+    assert mapped["client_poll_seconds"] == 20
+    assert mapped["pools"]["ERG"] == "erg.2miners.com:8888"

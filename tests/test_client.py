@@ -1,3 +1,4 @@
+import stat
 from datetime import datetime, timedelta, timezone
 
 from solfleet.client import Controller
@@ -90,6 +91,58 @@ def test_client_mines_only_with_a_lease_and_stops_when_contact_is_lost():
     assert controller.step() == "stop"
     assert supervisor.running is False
     assert "Lost contact" in controller.verdict.reason
+
+
+def test_client_applies_app_setup_and_stores_it_privately(tmp_path):
+    wallet = "DevSolfleetXMRWallet0001"
+    binary = tmp_path / "xmrig"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    secrets = tmp_path / "secrets" / "client.yaml"
+    secrets.parent.mkdir()
+    secrets.write_text("token: secret\n", encoding="utf-8")
+    now = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
+    payload = _allow(now)
+    payload["config"] = {
+        "ready": True,
+        "wallets": {"XMR": wallet, "RVN": "REPLACE_ME", "NOPE": "x" * 20},
+        "pools": {"XMR": "pool.supportxmr.com:3333"},
+        "reserve_cores": 2,
+        "cpu_temp_c": 82,
+        "gpu_temp_c": 75,
+        "resume_margin_c": 6,
+        "allow_concurrent_cpu_gpu": False,
+        "cpu_enabled": True,
+        "gpu_enabled": False,
+        "poll_interval_seconds": 12,
+    }
+    transport = Transport(payload)
+    supervisor = Supervisor()
+    settings = _settings()
+    settings.simulate = False
+    settings.wallets = {}
+    settings.secrets_file = str(secrets)
+    settings.miner_binaries = {"xmrig": str(binary)}
+    controller = Controller(settings, transport=transport, inventory=shed(), supervisor=supervisor, clock=lambda: now)
+    assert controller.step() == "start"
+    assert supervisor.choices == ["monero-randomx"]
+    assert settings.wallets == {"XMR": wallet}
+    assert settings.reserve_cores == 2
+    assert settings.cpu_temp_c == 82
+    assert settings.poll_interval_seconds == 12
+    assert settings.gpu_enabled is False
+    stored = secrets.read_text(encoding="utf-8")
+    assert wallet in stored
+    assert stat.S_IMODE(secrets.stat().st_mode) == 0o600
+    assert all(wallet not in str(report) for report in transport.reports)
+    assert "token" not in transport.reports[-1]
+
+    foreign = dict(payload)
+    foreign["machine_id"] = "someone-else"
+    foreign["config"] = {"ready": True, "wallets": {"XMR": "DifferentWalletAddress01"}, "pools": {"XMR": "pool.supportxmr.com:3333"}}
+    transport.payload = foreign
+    controller.step()
+    assert settings.wallets == {"XMR": wallet}
 
 
 def test_client_does_not_power_off_when_shutdown_is_disabled():

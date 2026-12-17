@@ -15,6 +15,15 @@ from solfleet.catalog import load_catalog
 from solfleet.config import OrchestratorSettings, iso, utcnow
 from solfleet.fixtures import garage, loft, shed
 from solfleet.policy import PolicyConfig, SurplusPolicy, allocate_power
+from solfleet.provisioning import (
+    assign_config,
+    describe_setup,
+    parse_devices,
+    profile_from_settings,
+    public_client_setup,
+    restore_profile,
+    update_profile,
+)
 from solfleet.selection import select_workloads
 from solfleet.wol import send_magic_packet
 
@@ -67,6 +76,7 @@ class Machine:
     shutdown_forced: bool = False
     last_allowed: bool | None = None
     last_presence: str | None = None
+    devices: dict | None = None
 
 
 class FleetService:
@@ -186,6 +196,11 @@ class FleetService:
             f"stop {settings.stop_surplus_watts:.0f} W."
         )
 
+    def update_client_setup(self, data: dict) -> None:
+        update_profile(self.settings, data)
+        self._save()
+        self.log("Client setup updated. Discovered machines pick it up on their next check-in.")
+
     def register(self, machine_id: str, **fields) -> Machine:
         if MACHINE_ID.fullmatch(machine_id) is None:
             raise ValueError("Machine id must be a short lowercase name.")
@@ -247,6 +262,11 @@ class FleetService:
         nominal = payload.get("nominal_watts")
         if isinstance(nominal, (int, float)) and not isinstance(nominal, bool) and nominal > 0:
             machine.nominal_watts = float(nominal)
+        devices = parse_devices(payload)
+        if devices is not None and devices != machine.devices:
+            machine.devices = devices
+            summary = describe_setup(self.settings, devices)["summary"]
+            self.log(f"{machine.name} checked in. {summary}")
 
     def permission_document(self, machine_id: str) -> dict:
         if MACHINE_ID.fullmatch(machine_id) is None:
@@ -304,6 +324,7 @@ class FleetService:
                 },
             },
             "catalog": {"as_of": self.catalog.as_of, "note": self.catalog.note},
+            "client_setup": public_client_setup(self.settings),
             "server_time": iso(utcnow()),
         }
 
@@ -387,6 +408,7 @@ class FleetService:
             "controller_healthy": healthy,
             "last_seen_age_seconds": age,
             "planned_workloads": machine.projection["workloads"] if machine.projection else [],
+            "setup": describe_setup(self.settings, machine.devices),
         }
 
     def evaluate(self, machine: Machine) -> Eval:
@@ -445,7 +467,7 @@ class FleetService:
             lease = iso(now + timedelta(seconds=self.settings.lease_seconds))
             if machine is not None and machine.nominal_watts > 0:
                 limit = machine.nominal_watts
-        return {
+        body = {
             "machine_id": machine_id,
             "allowed": bool(evaluation.allowed),
             "reason": evaluation.reason,
@@ -454,6 +476,9 @@ class FleetService:
             "shutdown_requested": bool(evaluation.shutdown) and not evaluation.allowed,
             "issued_at": iso(now),
         }
+        if machine is not None and machine.devices is not None:
+            body["config"] = assign_config(self.settings, machine.devices)
+        return body
 
     def _refresh_readings(self) -> None:
         if self.scenario == "manual" and self.manual is not None:
@@ -677,6 +702,14 @@ class FleetService:
                 last_seen=None if offline else utcnow(),
                 projection=projection,
                 temps=temps,
+                devices={
+                    "cpu": True,
+                    "gpus": [
+                        {"vendor": gpu.vendor, "runtime_ok": gpu.runtime_ok}
+                        for gpu in inventory.gpus
+                        if gpu.vendor in {"nvidia", "amd"}
+                    ],
+                },
             )
 
     def _load(self) -> None:
@@ -688,6 +721,12 @@ class FleetService:
         except (OSError, json.JSONDecodeError):
             self.log(f"Could not read {path}. Starting with an empty fleet.", "error")
             return
+        profile = raw.get("client_profile")
+        if isinstance(profile, dict):
+            try:
+                restore_profile(self.settings, profile)
+            except ValueError:
+                self.log("Saved client setup was ignored because it was not usable.", "error")
         for row in raw.get("machines", []):
             if not isinstance(row, dict):
                 continue
@@ -728,7 +767,11 @@ class FleetService:
                     "origin": machine.origin,
                 }
             )
-        path.write_text(json.dumps({"machines": rows}, indent=2), encoding="utf-8")
+        path.write_text(
+            json.dumps({"machines": rows, "client_profile": profile_from_settings(self.settings)}, indent=2),
+            encoding="utf-8",
+        )
+        path.chmod(0o600)
 
 
 def _jitter(workload: dict, machine_id: str) -> dict:

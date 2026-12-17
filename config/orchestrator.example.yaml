@@ -24,3 +24,19 @@ solar_sensor: sensor.solar_power
 house_sensor: sensor.house_power
 battery_sensor: sensor.battery_soc
 grid_export_sensor: ""
+wallets:
+  XMR: ""
+  RVN: ""
+  ERG: ""
+pools:
+  XMR: pool.supportxmr.com:3333
+  RVN: rvn.2miners.com:6060
+  ERG: erg.2miners.com:8888
+reserve_cores: 1
+cpu_temp_c: 90
+gpu_temp_c: 83
+resume_margin_c: 8
+allow_concurrent_cpu_gpu: true
+cpu_enabled: true
+gpu_enabled: true
+client_poll_seconds: 15

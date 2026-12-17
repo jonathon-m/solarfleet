@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=2">
+  <link rel="stylesheet" href="static/app.css?v=4">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
@@ -72,6 +72,29 @@
     </section>
 
     <details class="panel thresholds">
+      <summary>Client setup</summary>
+      <p class="fine">Wallets and these options are the fleet standard. A PC receives the wallets its hardware can use the next time it checks in.</p>
+      <form id="client-setup">
+        <label>Monero wallet <input name="wallet_xmr" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
+        <label>Ravencoin wallet <input name="wallet_rvn" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
+        <label>Ergo wallet <input name="wallet_erg" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
+        <label>Monero pool <input name="pool_xmr" required></label>
+        <label>Ravencoin pool <input name="pool_rvn" required></label>
+        <label>Ergo pool <input name="pool_erg" required></label>
+        <label>Reserve cores <input name="reserve_cores" type="number" min="0" max="64" required></label>
+        <label>CPU limit °C <input name="cpu_temp_c" type="number" min="40" max="110" required></label>
+        <label>GPU limit °C <input name="gpu_temp_c" type="number" min="40" max="110" required></label>
+        <label>Resume margin °C <input name="resume_margin_c" type="number" min="1" max="40" required></label>
+        <label>Poll seconds <input name="client_poll_seconds" type="number" min="1" max="300" required></label>
+        <label class="check"><input name="cpu_enabled" type="checkbox"> CPU mining</label>
+        <label class="check"><input name="gpu_enabled" type="checkbox"> GPU mining</label>
+        <label class="check"><input name="allow_concurrent_cpu_gpu" type="checkbox"> CPU and GPU together</label>
+        <button type="submit">Save client setup</button>
+      </form>
+      <p class="fine" id="wallet-state"></p>
+    </details>
+
+    <details class="panel thresholds">
       <summary>Thresholds and availability cap</summary>
       <form id="policy">
         <label>Start above W <input name="start_surplus_watts" type="number" required></label>
@@ -107,6 +130,6 @@
   <footer>
     <p>Electricity cost is not part of the workload choice. This page only decides whether surplus power may be used.</p>
   </footer>
-  <script src="static/app.js?v=2"></script>
+  <script src="static/app.js?v=4"></script>
 </body>
 </html>

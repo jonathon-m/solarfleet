@@ -63,6 +63,24 @@ def options_to_mapping(options: dict, *, token: str) -> dict:
         "house_sensor": options.get("house_sensor") or None,
         "battery_sensor": options.get("battery_sensor") or None,
         "grid_export_sensor": options.get("grid_export_sensor") or None,
+        "wallets": {
+            "XMR": str(options.get("wallet_xmr") or "").strip(),
+            "RVN": str(options.get("wallet_rvn") or "").strip(),
+            "ERG": str(options.get("wallet_erg") or "").strip(),
+        },
+        "pools": {
+            "XMR": str(options.get("pool_xmr") or "pool.supportxmr.com:3333").strip(),
+            "RVN": str(options.get("pool_rvn") or "rvn.2miners.com:6060").strip(),
+            "ERG": str(options.get("pool_erg") or "erg.2miners.com:8888").strip(),
+        },
+        "reserve_cores": int(options.get("reserve_cores") if options.get("reserve_cores") is not None else 1),
+        "cpu_temp_c": float(options.get("cpu_temp_c") or 90),
+        "gpu_temp_c": float(options.get("gpu_temp_c") or 83),
+        "resume_margin_c": float(options.get("resume_margin_c") or 8),
+        "allow_concurrent_cpu_gpu": bool(options.get("allow_concurrent_cpu_gpu", True)),
+        "cpu_enabled": bool(options.get("cpu_enabled", True)),
+        "gpu_enabled": bool(options.get("gpu_enabled", True)),
+        "client_poll_seconds": float(options.get("client_poll_seconds") or 15),
     }
 
 
@@ -75,6 +93,21 @@ def write_options(options_path: Path, output_path: Path, data_dir: Path) -> None
     output_path.chmod(0o600)
 
 
+def forget_saved_client_profile(state_path: Path) -> None:
+    """Addon options are the source of truth on each start. Drop a panel override."""
+    if not state_path.exists():
+        return
+    try:
+        raw = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return
+    if not isinstance(raw, dict) or "client_profile" not in raw:
+        return
+    raw.pop("client_profile", None)
+    state_path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+    state_path.chmod(0o600)
+
+
 def main() -> int:
     import sys
 
@@ -82,6 +115,7 @@ def main() -> int:
         print("usage: python -m solfleet.ha_options OPTIONS.json OUTPUT.yaml", file=sys.stderr)
         return 2
     write_options(Path(sys.argv[1]), Path(sys.argv[2]), Path("/data"))
+    forget_saved_client_profile(Path("/data/fleet-state.json"))
     return 0
 
 

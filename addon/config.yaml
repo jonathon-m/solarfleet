@@ -31,6 +31,20 @@ options:
   grid_export_sensor: ""
   token: ""
   demo_mode: false
+  wallet_xmr: ""
+  wallet_rvn: ""
+  wallet_erg: ""
+  pool_xmr: pool.supportxmr.com:3333
+  pool_rvn: rvn.2miners.com:6060
+  pool_erg: erg.2miners.com:8888
+  reserve_cores: 1
+  cpu_temp_c: 90
+  gpu_temp_c: 83
+  resume_margin_c: 8
+  allow_concurrent_cpu_gpu: true
+  cpu_enabled: true
+  gpu_enabled: true
+  client_poll_seconds: 15
 schema:
   lease_seconds: int(15,3600)
   start_surplus_watts: int(0,100000)
@@ -47,6 +61,20 @@ schema:
   grid_export_sensor: str?
   token: password
   demo_mode: bool
+  wallet_xmr: password
+  wallet_rvn: password
+  wallet_erg: password
+  pool_xmr: str
+  pool_rvn: str
+  pool_erg: str
+  reserve_cores: int(0,64)
+  cpu_temp_c: int(40,110)
+  gpu_temp_c: int(40,110)
+  resume_margin_c: int(1,40)
+  allow_concurrent_cpu_gpu: bool
+  cpu_enabled: bool
+  gpu_enabled: bool
+  client_poll_seconds: int(1,300)
 ports:
   8741/tcp: 8741
 ports_description:

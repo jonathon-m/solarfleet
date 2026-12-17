@@ -185,12 +185,6 @@ def build_plan(
     }
     secrets_doc = {
         "token": token or "REPLACE_WITH_FLEET_TOKEN",
-        "wallets": {"XMR": "REPLACE_ME", "RVN": "REPLACE_ME", "ERG": "REPLACE_ME"},
-        "pools": {
-            "XMR": "pool.supportxmr.com:3333",
-            "RVN": "rvn.2miners.com:6060",
-            "ERG": "erg.2miners.com:8888",
-        },
     }
     _write(payload / "machine.yaml", yaml.safe_dump(machine, sort_keys=False), 0o640)
     _write(payload / "secrets.yaml", yaml.safe_dump(secrets_doc, sort_keys=False), 0o600)
@@ -265,8 +259,7 @@ The seed does not embed the controller. After the first boot, copy `payload/` on
 Edit `payload/secrets.yaml` before you provision, or edit `/etc/solfleet/secrets/client.yaml` afterwards.
 
 - `token` must match the orchestrator token.
-- Replace each `REPLACE_ME` wallet with your own address. Coins without a wallet are skipped.
-- Pool hostnames are examples. Point them at the pool you actually use.
+- Leave wallets out of this file. When the PC checks in, the Home Assistant app sends the wallets and pools that match its CPU and GPUs, plus the shared temperature and core settings.
 - The file is installed mode 0600 and owned by the `ssmf` service user. Do not commit it.
 
 The controller runs as `ssmf`, not as root. The only root command it may run is `/usr/local/sbin/solfleet-shutdown`, and only when remote shutdown is enabled in `machine.yaml`.
@@ -301,7 +294,7 @@ With the orchestrator withholding permission, the doctor and the journal should 
 
 ## 8. The next machine
 
-Generate another directory with a new `--machine-id`. The controller code is the same. Only the per-machine config and secrets change.
+Generate another directory with a new `--machine-id`. The controller code is the same. Wallets stay in the Home Assistant app, not on each PC.
 """
     plan_path = out / "FLASH_PLAN.md"
     _write(plan_path, plan, 0o644)

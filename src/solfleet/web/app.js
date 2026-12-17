@@ -4,6 +4,7 @@ if (boot.demoToken) sessionStorage.setItem(tokenKey, boot.demoToken);
 
 const $ = (id) => document.getElementById(id);
 let thresholdsReady = false;
+let setupReady = false;
 let lastNotice = "";
 
 function token() {
@@ -213,6 +214,12 @@ function renderMachine(machine) {
   ].filter(Boolean).join("  ·  ");
 
   card.append(top, hardware, summary);
+  if (machine.setup && machine.setup.summary) {
+    const setup = document.createElement("p");
+    setup.className = "hardware";
+    setup.textContent = machine.setup.summary;
+    card.append(setup);
+  }
   if (machine.presence !== "mining" && ready.length) {
     const would = document.createElement("p");
     would.className = "hardware";
@@ -346,6 +353,26 @@ function render(data) {
     events.append(li);
   }
 
+  const setup = data.client_setup;
+  if (!setupReady && setup) {
+    const form = $("client-setup");
+    form.pool_xmr.value = setup.pools.XMR || "";
+    form.pool_rvn.value = setup.pools.RVN || "";
+    form.pool_erg.value = setup.pools.ERG || "";
+    form.reserve_cores.value = setup.reserve_cores;
+    form.cpu_temp_c.value = setup.cpu_temp_c;
+    form.gpu_temp_c.value = setup.gpu_temp_c;
+    form.resume_margin_c.value = setup.resume_margin_c;
+    form.client_poll_seconds.value = setup.client_poll_seconds;
+    form.cpu_enabled.checked = setup.cpu_enabled;
+    form.gpu_enabled.checked = setup.gpu_enabled;
+    form.allow_concurrent_cpu_gpu.checked = setup.allow_concurrent_cpu_gpu;
+    const names = { XMR: "Monero", RVN: "Ravencoin", ERG: "Ergo" };
+    const set = Object.entries(setup.wallets_set || []).filter(([, on]) => on).map(([coin]) => names[coin] || coin);
+    $("wallet-state").textContent = set.length ? "Saved in the app: " + set.join(", ") + "." : "No wallets saved yet.";
+    setupReady = true;
+  }
+
   if (!thresholdsReady && thresholds) {
     const form = $("policy");
     for (const [name, value] of Object.entries(thresholds)) {
@@ -399,6 +426,41 @@ $("manual").addEventListener("submit", async (event) => {
       house_watts: Number($("house-w").value),
       battery_soc: Number($("battery").value),
     });
+    await refresh();
+  } catch (error) {
+    setNotice(error.message);
+  }
+});
+
+$("client-setup").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const wallets = {};
+  if (form.wallet_xmr.value.trim()) wallets.XMR = form.wallet_xmr.value.trim();
+  if (form.wallet_rvn.value.trim()) wallets.RVN = form.wallet_rvn.value.trim();
+  if (form.wallet_erg.value.trim()) wallets.ERG = form.wallet_erg.value.trim();
+  const body = {
+    wallets,
+    pools: {
+      XMR: form.pool_xmr.value.trim(),
+      RVN: form.pool_rvn.value.trim(),
+      ERG: form.pool_erg.value.trim(),
+    },
+    reserve_cores: Number(form.reserve_cores.value),
+    cpu_temp_c: Number(form.cpu_temp_c.value),
+    gpu_temp_c: Number(form.gpu_temp_c.value),
+    resume_margin_c: Number(form.resume_margin_c.value),
+    client_poll_seconds: Number(form.client_poll_seconds.value),
+    cpu_enabled: form.cpu_enabled.checked,
+    gpu_enabled: form.gpu_enabled.checked,
+    allow_concurrent_cpu_gpu: form.allow_concurrent_cpu_gpu.checked,
+  };
+  try {
+    await api("api/client-setup", body);
+    form.wallet_xmr.value = "";
+    form.wallet_rvn.value = "";
+    form.wallet_erg.value = "";
+    setupReady = false;
     await refresh();
   } catch (error) {
     setNotice(error.message);
