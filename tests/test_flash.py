@@ -1,0 +1,58 @@
+import stat
+
+from solfleet.flash import build_plan, stage_addon
+
+
+def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
+    key = tmp_path / "id.pub"
+    key.write_text("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey solfleet-test\n", encoding="utf-8")
+    out = tmp_path / "rig"
+    token = "super-secret-fleet-token"
+    build_plan(
+        machine_id="rig-shed",
+        hostname="rig-shed",
+        orchestrator_url="http://192.168.1.20:8741",
+        out=out,
+        ssh_key=key,
+        admin_user="admin",
+        token=token,
+        nominal_watts=180,
+    )
+    plan = (out / "FLASH_PLAN.md").read_text(encoding="utf-8")
+    user_data = (out / "user-data").read_text(encoding="utf-8")
+    secrets = (out / "payload" / "secrets.yaml").read_text(encoding="utf-8")
+    password = (out / "initial-admin-password.txt").read_text(encoding="utf-8")
+    assert "erases the target disk" in plan
+    assert token not in plan
+    assert token not in user_data
+    assert token in secrets
+    assert "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey" in user_data
+    assert "allow-pw: false" in user_data
+    assert "rig-shed" in user_data
+    assert "password:" in password
+    secret_line = next(line for line in password.splitlines() if line.startswith("password:"))
+    plain = secret_line.split(": ", 1)[1]
+    assert plain not in user_data
+    assert plain not in plan
+    assert stat.S_IMODE((out / "payload" / "secrets.yaml").stat().st_mode) == 0o600
+    sudoers = (out / "payload" / "sudoers").read_text(encoding="utf-8")
+    assert sudoers.strip() == "ssmf ALL=(root) NOPASSWD: /usr/local/sbin/solfleet-shutdown"
+    unit = (out / "payload" / "solfleet-miner.service").read_text(encoding="utf-8")
+    assert "User=ssmf" in unit
+    assert "Restart=always" in unit
+
+
+def test_stage_addon_is_buildable(tmp_path):
+    root = tmp_path
+    # The test repo is the current project; stage from the real tree via cwd.
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[1]
+    out = tmp_path / "addon"
+    stage_addon(repo, out)
+    assert (out / "config.yaml").exists()
+    assert (out / "Dockerfile").exists()
+    assert (out / "src" / "solfleet" / "cli.py").exists()
+    assert (out / "src" / "solfleet" / "data" / "catalog.json").exists()
+    assert "Solfleet" in (out / "README.md").read_text(encoding="utf-8")
+    assert "host_network: true" in (out / "config.yaml").read_text(encoding="utf-8")

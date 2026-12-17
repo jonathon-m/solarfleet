@@ -1,0 +1,16 @@
+machine_id: rig-bench
+name: Bench
+orchestrator_url: http://127.0.0.1:8741
+token: solfleet-dev
+simulate: true
+fixture: shed
+poll_interval_seconds: 1
+allow_remote_shutdown: false
+allow_concurrent_cpu_gpu: true
+reserve_cores: 1
+cpu_enabled: true
+gpu_enabled: true
+cpu_temp_c: 90
+gpu_temp_c: 83
+resume_margin_c: 8
+nominal_watts: 90

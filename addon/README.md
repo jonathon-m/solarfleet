@@ -1,0 +1,23 @@
+# Solfleet
+
+Fleet permission for solar-surplus mining. Home Assistant decides when the house has power to spare. Each PC decides which miner fits its own hardware.
+
+## Install
+
+1. On the Solfleet repo, stage a self-contained add-on:
+
+   ```
+   solfleet flash stage-addon --out ./dist/solfleet-addon
+   ```
+
+2. Copy `dist/solfleet-addon` to the Home Assistant machine, into a local add-on folder named `solfleet` (the Samba `addons` share, or a local add-on repository).
+3. In Home Assistant: Settings → Add-ons → Add-on store → ⋮ → Check for updates, then install **Solfleet**.
+4. Set the solar, house, and battery entity ids. A signed grid-export sensor can be used instead of solar minus house: positive means the house is exporting.
+5. Set a fleet token, or leave it blank and read the generated token from `/data/solfleet-token` in the add-on. Put that same token on every mining PC.
+6. Start the add-on and open the Solfleet panel.
+
+The add-on uses host networking so Wake-on-LAN broadcasts stay on the house LAN. The dashboard is also on port 8741 of the Home Assistant host.
+
+`min_battery_soc` of `-1` disables the battery floor. `fleet_power_cap_watts` of `0` disables the cap. The cap is an availability budget, not a price.
+
+Mining PCs are provisioned separately. See `FLASH_PLAN.md` from `solfleet flash plan`.

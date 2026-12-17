@@ -1,0 +1,12 @@
+[Unit]
+Description=Enable Wake-on-LAN for Solfleet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/solfleet-wol
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,53 @@
+name: Solfleet
+version: "0.1.0"
+slug: solfleet
+description: Permit a mining fleet only while the house has surplus solar power.
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8741
+panel_icon: mdi:solar-power
+panel_title: Solfleet
+host_network: true
+homeassistant_api: true
+hassio_api: true
+options:
+  lease_seconds: 60
+  start_surplus_watts: 800
+  stop_surplus_watts: 300
+  start_delay_seconds: 180
+  stop_delay_seconds: 120
+  min_battery_soc: 30
+  shutdown_when_revoked: false
+  idle_before_shutdown_seconds: 300
+  fleet_power_cap_watts: 0
+  solar_sensor: sensor.solar_power
+  house_sensor: sensor.house_power
+  battery_sensor: sensor.battery_soc
+  grid_export_sensor: ""
+  token: ""
+  demo_mode: false
+schema:
+  lease_seconds: int(15,3600)
+  start_surplus_watts: int(0,100000)
+  stop_surplus_watts: int(0,100000)
+  start_delay_seconds: int(0,3600)
+  stop_delay_seconds: int(0,3600)
+  min_battery_soc: int(-1,100)
+  shutdown_when_revoked: bool
+  idle_before_shutdown_seconds: int(0,86400)
+  fleet_power_cap_watts: int(0,100000)
+  solar_sensor: str
+  house_sensor: str
+  battery_sensor: str
+  grid_export_sensor: str?
+  token: password
+  demo_mode: bool
+ports:
+  8741/tcp: 8741
+ports_description:
+  8741/tcp: Dashboard and fleet API. Ingress is the usual way in. Host networking is on so Wake-on-LAN can broadcast.

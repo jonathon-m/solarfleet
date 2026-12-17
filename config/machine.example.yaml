@@ -1,0 +1,23 @@
+machine_id: rig-shed
+name: Shed
+orchestrator_url: http://192.168.1.10:8741
+secrets_file: /etc/solfleet/secrets/client.yaml
+simulate: false
+poll_interval_seconds: 15
+allow_remote_shutdown: true
+shutdown_command:
+  - sudo
+  - -n
+  - /usr/local/sbin/solfleet-shutdown
+allow_concurrent_cpu_gpu: true
+reserve_cores: 1
+cpu_enabled: true
+gpu_enabled: true
+cpu_temp_c: 90
+gpu_temp_c: 83
+resume_margin_c: 8
+nominal_watts: 200
+mac: "02:00:00:00:00:01"
+miners:
+  xmrig: /usr/local/bin/xmrig
+  lolminer: /usr/local/bin/lolMiner

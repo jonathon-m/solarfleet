@@ -1,0 +1,363 @@
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+from importlib.resources import files
+from pathlib import Path
+
+import yaml
+
+MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+URL_RE = re.compile(r"^https?://\S+$")
+
+
+def _template(name: str) -> str:
+    return files("solfleet").joinpath("templates", name).read_text(encoding="utf-8")
+
+
+def _password_hash(password: str) -> str:
+    try:
+        import crypt
+
+        return crypt.crypt(password, crypt.mksalt(crypt.METHOD_SHA512))
+    except Exception:
+        completed = subprocess.run(
+            ["openssl", "passwd", "-6", "-stdin"],
+            input=password.encode(),
+            capture_output=True,
+            check=True,
+        )
+        return completed.stdout.decode().strip()
+
+
+def _snapshot_package(dest: Path) -> None:
+    package = Path(str(files("solfleet")))
+    target = dest / "src" / "solfleet"
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(package, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    (dest / "pyproject.toml").write_text(
+        "\n".join(
+            [
+                "[project]",
+                'name = "solfleet"',
+                'version = "0.1.0"',
+                'description = "Solar-surplus mining fleet controller"',
+                'requires-python = ">=3.11"',
+                "dependencies = [",
+                '  "fastapi>=0.115",',
+                '  "uvicorn>=0.32",',
+                '  "httpx>=0.27",',
+                '  "pyyaml>=6",',
+                "]",
+                "[project.scripts]",
+                'solfleet = "solfleet.cli:main"',
+                "[build-system]",
+                'requires = ["setuptools>=68"]',
+                'build-backend = "setuptools.build_meta"',
+                "[tool.setuptools.packages.find]",
+                'where = ["src"]',
+                "[tool.setuptools.package-data]",
+                'solfleet = ["web/*", "data/*", "templates/*"]',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (dest / "README.md").write_text(
+        "Solfleet controller payload. Install it with the neighbouring provision.sh.\n",
+        encoding="utf-8",
+    )
+
+
+def _write(path: Path, text: str, mode: int) -> None:
+    path.write_text(text, encoding="utf-8")
+    path.chmod(mode)
+
+
+def build_plan(
+    *,
+    machine_id: str,
+    hostname: str,
+    orchestrator_url: str,
+    out: Path,
+    ssh_key: Path | None,
+    admin_user: str,
+    token: str | None,
+    nominal_watts: float,
+) -> Path:
+    if MACHINE_ID.fullmatch(machine_id) is None:
+        raise ValueError("Machine id must be a short lowercase name.")
+    if MACHINE_ID.fullmatch(hostname) is None:
+        raise ValueError("Hostname must be a short lowercase name.")
+    if URL_RE.fullmatch(orchestrator_url) is None:
+        raise ValueError("Orchestrator URL must be an http or https URL without spaces.")
+    out.mkdir(parents=True, exist_ok=True)
+    payload = out / "payload"
+    payload.mkdir(exist_ok=True)
+    _snapshot_package(payload / "app")
+
+    keys: list[str] = []
+    if ssh_key is not None:
+        for line in ssh_key.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped and not stripped.startswith("#"):
+                keys.append(stripped)
+
+    import secrets
+
+    password = secrets.token_urlsafe(12)
+    password_path = out / "initial-admin-password.txt"
+    _write(
+        password_path,
+        "Console password for the Ubuntu admin user on this machine.\n"
+        "SSH password login is disabled. Change this password after the first login.\n"
+        f"username: {admin_user}\n"
+        f"password: {password}\n",
+        0o600,
+    )
+    user_data = {
+        "autoinstall": {
+            "version": 1,
+            "locale": "en_US.UTF-8",
+            "keyboard": {"layout": "us"},
+            "identity": {
+                "hostname": hostname,
+                "username": admin_user,
+                "password": _password_hash(password),
+            },
+            "ssh": {
+                "install-server": True,
+                "allow-pw": False,
+                "authorized-keys": keys,
+            },
+            "storage": {"layout": {"name": "direct"}},
+            "packages": [
+                "openssh-server",
+                "python3",
+                "python3-venv",
+                "python3-pip",
+                "ethtool",
+                "pciutils",
+                "curl",
+                "ca-certificates",
+            ],
+            "late-commands": [
+                "bash -c 'mkdir -p /target/root && echo provision-from-payload > /target/root/SOLFLEET_NEXT.txt'"
+            ],
+            "shutdown": "reboot",
+        }
+    }
+    _write(
+        out / "user-data",
+        "#cloud-config\n" + yaml.safe_dump(user_data, sort_keys=False),
+        0o644,
+    )
+    _write(
+        out / "meta-data",
+        f"instance-id: {hostname}\nlocal-hostname: {hostname}\n",
+        0o644,
+    )
+
+    machine = {
+        "machine_id": machine_id,
+        "name": hostname,
+        "orchestrator_url": orchestrator_url,
+        "secrets_file": "/etc/solfleet/secrets/client.yaml",
+        "simulate": False,
+        "poll_interval_seconds": 15,
+        "allow_remote_shutdown": True,
+        "shutdown_command": ["sudo", "-n", "/usr/local/sbin/solfleet-shutdown"],
+        "allow_concurrent_cpu_gpu": True,
+        "reserve_cores": 1,
+        "cpu_enabled": True,
+        "gpu_enabled": True,
+        "cpu_temp_c": 90,
+        "gpu_temp_c": 83,
+        "resume_margin_c": 8,
+        "nominal_watts": nominal_watts,
+        "miners": {
+            "xmrig": "/usr/local/bin/xmrig",
+            "lolminer": "/usr/local/bin/lolMiner",
+        },
+    }
+    secrets_doc = {
+        "token": token or "REPLACE_WITH_FLEET_TOKEN",
+        "wallets": {"XMR": "REPLACE_ME", "RVN": "REPLACE_ME", "ERG": "REPLACE_ME"},
+        "pools": {
+            "XMR": "pool.supportxmr.com:3333",
+            "RVN": "rvn.2miners.com:6060",
+            "ERG": "erg.2miners.com:8888",
+        },
+    }
+    _write(payload / "machine.yaml", yaml.safe_dump(machine, sort_keys=False), 0o640)
+    _write(payload / "secrets.yaml", yaml.safe_dump(secrets_doc, sort_keys=False), 0o600)
+    for name, mode in (
+        ("provision.sh", 0o755),
+        ("solfleet-wol", 0o755),
+        ("solfleet-shutdown", 0o755),
+        ("sudoers", 0o440),
+        ("solfleet-miner.service", 0o644),
+        ("solfleet-wol.service", 0o644),
+        ("70-wol.rules", 0o644),
+    ):
+        _write(payload / name, _template(name), mode)
+
+    key_note = (
+        "An SSH public key is in user-data. Password login over SSH is off."
+        if keys
+        else "No SSH public key was supplied. SSH password login is off, so the first login is on the console with the password file. Add a key before you rely on remote access."
+    )
+    plan = f"""# Flash plan: {hostname}
+
+This plan installs Ubuntu Server and the Solfleet controller on one mining PC.
+The controller starts on every boot and stays idle until the orchestrator grants a lease.
+It does not decide that electricity is available.
+
+## Disk warning
+
+The generated autoinstall uses the whole first disk (`direct` layout). That erases the target disk.
+Read this plan before you boot the installer. Prefer the provision path below if the machine already has an operating system you want to keep.
+
+## 1. Firmware
+
+On this PC, in the firmware setup:
+
+- Enable Wake-on-LAN (sometimes called PCIE wake or power-on by LAN) for the Ethernet port.
+- Restore power after an AC loss, if you want the PC to come back when the circuit returns.
+- Prefer wired Ethernet. Leave the installer on a network that can reach the orchestrator at `{orchestrator_url}`.
+- Boot the installer USB first, then the internal disk.
+
+## 2. Network
+
+Keep the mining PCs on the same LAN as Home Assistant so Wake-on-LAN broadcasts arrive.
+
+- Give `{hostname}` a DHCP reservation so the address stays put.
+- Use a gigabit Ethernet port where you have one.
+- An old router can be reused as a switch. Put it in access-point or bridge mode, or turn its DHCP server and routing off, and connect the upstream network to a LAN port rather than the WAN port.
+- Do not create a second subnet unless you mean to. The orchestrator has to reach each PC, and Wake-on-LAN has to be able to broadcast to it.
+
+## 3. Install Ubuntu Server 24.04 LTS
+
+Download the ISO from ubuntu.com and check its published checksum.
+
+Two ways to use the files in this directory:
+
+### A. Install Ubuntu yourself, then provision
+
+1. Install Ubuntu Server 24.04 LTS. Hostname `{hostname}`, admin user `{admin_user}`.
+2. Copy this directory's `payload/` folder to the machine.
+3. Run `sudo bash payload/provision.sh`.
+
+{key_note}
+The console password was written to `initial-admin-password.txt` and is not repeated here.
+
+### B. Unattended autoinstall
+
+`user-data` and `meta-data` are a NoCloud seed. Attach them with your usual autoinstall method (a cidata volume or the installer's autoinstall kernel argument). {key_note}
+
+The seed does not embed the controller. After the first boot, copy `payload/` onto the machine and run `sudo bash payload/provision.sh`.
+
+## 4. Secrets
+
+Edit `payload/secrets.yaml` before you provision, or edit `/etc/solfleet/secrets/client.yaml` afterwards.
+
+- `token` must match the orchestrator token.
+- Replace each `REPLACE_ME` wallet with your own address. Coins without a wallet are skipped.
+- Pool hostnames are examples. Point them at the pool you actually use.
+- The file is installed mode 0600 and owned by the `ssmf` service user. Do not commit it.
+
+The controller runs as `ssmf`, not as root. The only root command it may run is `/usr/local/sbin/solfleet-shutdown`, and only when remote shutdown is enabled in `machine.yaml`.
+
+## 5. Miners
+
+The provisioner does not download miner binaries.
+
+- CPU / RandomX: build or install [XMRig](https://github.com/xmrig/xmrig) at `/usr/local/bin/xmrig`.
+- NVIDIA and AMD GPUs: install [lolMiner](https://github.com/Lolliedieb/lolMiner-releases) at `/usr/local/bin/lolMiner`.
+- NVIDIA machines also need the proprietary driver (`ubuntu-drivers install`, then reboot) so `nvidia-smi` works.
+- AMD machines need a driver stack that makes `rocm-smi` succeed. A GPU that shows up in `lspci` but has no runtime is reported and not used.
+
+## 6. Wake-on-LAN persistence
+
+`provision.sh` installs a boot service and a udev rule that run `ethtool -s <iface> wol g` on physical interfaces. Check after reboot:
+
+```
+sudo ethtool <interface> | grep Wake
+```
+
+You want `Wake-on: g`.
+
+## 7. First boot checks
+
+```
+systemctl status solfleet-miner.service
+/opt/solfleet/venv/bin/solfleet doctor --config /etc/solfleet/machine.yaml
+```
+
+With the orchestrator withholding permission, the doctor and the journal should show the machine idle. Grant permission from Solfleet and the service should select a workload and start a miner. Revoke it and the miner should exit. If you enabled shutdown-on-revoke, the PC powers off only after mining has stopped.
+
+## 8. The next machine
+
+Generate another directory with a new `--machine-id`. The controller code is the same. Only the per-machine config and secrets change.
+"""
+    plan_path = out / "FLASH_PLAN.md"
+    _write(plan_path, plan, 0o644)
+    return plan_path
+
+
+def stage_addon(root: Path, out: Path) -> Path:
+    addon = root / "addon"
+    if not (addon / "config.yaml").exists():
+        raise ValueError(f"No Home Assistant add-on at {addon}")
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    _snapshot_package(out)
+    for name in ("config.yaml", "Dockerfile", "run.sh", "README.md"):
+        source = addon / name
+        if source.exists():
+            shutil.copy2(source, out / name)
+    (out / "run.sh").chmod(0o755)
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="solfleet flash")
+    sub = parser.add_subparsers(dest="command", required=True)
+    plan = sub.add_parser("plan", help="Write a per-machine flash plan and provision payload")
+    plan.add_argument("--machine-id", required=True)
+    plan.add_argument("--hostname")
+    plan.add_argument("--orchestrator-url", required=True)
+    plan.add_argument("--out", required=True)
+    plan.add_argument("--ssh-key")
+    plan.add_argument("--admin-user", default="admin")
+    plan.add_argument("--token")
+    plan.add_argument("--nominal-watts", type=float, default=200)
+    stage = sub.add_parser("stage-addon", help="Write a self-contained Home Assistant add-on directory")
+    stage.add_argument("--out", required=True)
+    stage.add_argument("--root", default=".")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "plan":
+            path = build_plan(
+                machine_id=args.machine_id,
+                hostname=args.hostname or args.machine_id,
+                orchestrator_url=args.orchestrator_url,
+                out=Path(args.out),
+                ssh_key=Path(args.ssh_key) if args.ssh_key else None,
+                admin_user=args.admin_user,
+                token=args.token,
+                nominal_watts=args.nominal_watts,
+            )
+            print(f"Wrote {path}")
+            print("Autoinstall erases the target disk. Read FLASH_PLAN.md before you boot it.")
+        else:
+            path = stage_addon(Path(args.root), Path(args.out))
+            print(f"Wrote {path}")
+    except (ValueError, OSError) as exc:
+        print(str(exc))
+        return 2
+    return 0

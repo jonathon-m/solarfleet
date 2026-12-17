@@ -1,0 +1,264 @@
+from __future__ import annotations
+
+import csv
+import io
+import subprocess
+from pathlib import Path
+
+from solfleet.models import CpuInfo, GpuInfo, Inventory
+
+
+class InventoryError(RuntimeError):
+    pass
+
+
+def _run(argv: list[str], timeout: float = 8) -> str:
+    try:
+        completed = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return ""
+    return completed.stdout or ""
+
+
+def parse_lscpu(text: str) -> CpuInfo | None:
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        values[key.strip().lower()] = value.strip()
+    model = values.get("model name")
+    if not model:
+        return None
+    try:
+        logical = int(values.get("cpu(s)", "0"))
+        cores_per_socket = int(values.get("core(s) per socket", "0"))
+        sockets = int(values.get("socket(s)", "1") or "1")
+    except ValueError:
+        return None
+    physical = cores_per_socket * sockets
+    if physical <= 0:
+        physical = logical
+    if logical <= 0:
+        logical = physical
+    if physical <= 0:
+        return None
+    return CpuInfo(model=model, physical_cores=physical, logical_cores=logical)
+
+
+def parse_cpuinfo(text: str) -> CpuInfo | None:
+    blocks = [block for block in text.split("\n\n") if block.strip()]
+    model = ""
+    pairs: set[tuple[str, str]] = set()
+    logical = 0
+    for block in blocks:
+        fields: dict[str, str] = {}
+        for line in block.splitlines():
+            if ":" not in line:
+                continue
+            key, value = line.split(":", 1)
+            fields[key.strip().lower()] = value.strip()
+        if "processor" not in fields:
+            continue
+        logical += 1
+        model = model or fields.get("model name", "unknown cpu")
+        physical_id = fields.get("physical id", "0")
+        core_id = fields.get("core id")
+        if core_id is not None:
+            pairs.add((physical_id, core_id))
+    if logical <= 0:
+        return None
+    physical = len(pairs) if pairs else logical
+    return CpuInfo(model=model or "unknown cpu", physical_cores=physical, logical_cores=logical)
+
+
+def parse_meminfo(text: str) -> int:
+    for line in text.splitlines():
+        if line.lower().startswith("memtotal:"):
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                return int(parts[1]) // 1024
+    return 0
+
+
+def parse_nvidia_smi(text: str) -> list[GpuInfo]:
+    gpus: list[GpuInfo] = []
+    reader = csv.reader(io.StringIO(text.strip()))
+    for row in reader:
+        cells = [cell.strip() for cell in row]
+        if len(cells) < 2 or not cells[0].isdigit():
+            continue
+        memory = None
+        if len(cells) >= 3 and cells[2].isdigit():
+            memory = int(cells[2])
+        driver = cells[3] if len(cells) >= 4 and cells[3] else None
+        gpus.append(
+            GpuInfo(
+                vendor="nvidia",
+                model=cells[1],
+                index=int(cells[0]),
+                memory_mb=memory,
+                driver=driver,
+                runtime_ok=True,
+            )
+        )
+    return gpus
+
+
+def parse_lspci(text: str) -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    for line in text.splitlines():
+        lower = line.lower()
+        if "vga compatible controller" not in lower and "3d controller" not in lower and "display controller" not in lower:
+            continue
+        if ":" not in line:
+            continue
+        description = line.split(":", 1)[1].strip()
+        # lspci lines look like "01:00.0 VGA compatible controller: NVIDIA ..."
+        if "controller:" in description:
+            description = description.split("controller:", 1)[1].strip()
+        vendor = _vendor_of(description)
+        if vendor is None:
+            continue
+        found.append((vendor, description))
+    return found
+
+
+def _vendor_of(description: str) -> str | None:
+    lower = description.lower()
+    if "nvidia" in lower:
+        return "nvidia"
+    if "advanced micro devices" in lower or "amd/ati" in lower or lower.startswith("amd "):
+        return "amd"
+    return None
+
+
+def inventory_from_outputs(
+    *,
+    lscpu: str = "",
+    cpuinfo: str = "",
+    meminfo: str = "",
+    nvidia_smi: str = "",
+    lspci: str = "",
+    rocm_ok: bool = False,
+) -> Inventory:
+    cpu = parse_lscpu(lscpu) or parse_cpuinfo(cpuinfo)
+    if cpu is None:
+        raise InventoryError("Could not read the CPU from lscpu or /proc/cpuinfo.")
+    gpus = parse_nvidia_smi(nvidia_smi)
+    nvidia_indexes = {gpu.index for gpu in gpus}
+    amd_from_lspci = 0
+    for vendor, model in parse_lspci(lspci):
+        if vendor == "nvidia":
+            if gpus:
+                continue
+            gpus.append(
+                GpuInfo(
+                    vendor="nvidia",
+                    model=_short_gpu_name(model),
+                    index=len(nvidia_indexes),
+                    memory_mb=None,
+                    driver=None,
+                    runtime_ok=False,
+                )
+            )
+            nvidia_indexes.add(gpus[-1].index)
+            continue
+        if vendor == "amd":
+            gpus.append(
+                GpuInfo(
+                    vendor="amd",
+                    model=_short_gpu_name(model),
+                    index=amd_from_lspci,
+                    memory_mb=None,
+                    driver=None,
+                    runtime_ok=rocm_ok,
+                )
+            )
+            amd_from_lspci += 1
+    return Inventory(cpu=cpu, memory_mb=parse_meminfo(meminfo), gpus=gpus)
+
+
+def _short_gpu_name(description: str) -> str:
+    text = description
+    if "[" in text and "]" in text:
+        inner = text[text.find("[") + 1 : text.rfind("]")]
+        if inner and "rev " not in inner.lower():
+            return inner
+    return text
+
+
+def detect_hardware() -> Inventory:
+    meminfo = ""
+    mem_path = Path("/proc/meminfo")
+    if mem_path.exists():
+        meminfo = mem_path.read_text(encoding="utf-8", errors="replace")
+    cpuinfo = ""
+    cpu_path = Path("/proc/cpuinfo")
+    if cpu_path.exists():
+        cpuinfo = cpu_path.read_text(encoding="utf-8", errors="replace")
+    nvidia = _run(
+        [
+            "nvidia-smi",
+            "--query-gpu=index,name,memory.total,driver_version",
+            "--format=csv,noheader,nounits",
+        ]
+    )
+    rocm = _run(["rocm-smi", "--showproductname"])
+    return inventory_from_outputs(
+        lscpu=_run(["lscpu"]),
+        cpuinfo=cpuinfo,
+        meminfo=meminfo,
+        nvidia_smi=nvidia,
+        lspci=_run(["lspci"]),
+        rocm_ok=bool(rocm.strip()),
+    )
+
+
+def read_cpu_temperature() -> float | None:
+    root = Path("/sys/class/thermal")
+    if not root.exists():
+        return None
+    readings: list[float] = []
+    for zone in root.glob("thermal_zone*"):
+        temp_file = zone / "temp"
+        if not temp_file.exists():
+            continue
+        raw = temp_file.read_text(encoding="utf-8", errors="replace").strip()
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        if value > 1000:
+            value = value / 1000.0
+        if 1 < value < 150:
+            readings.append(value)
+    if not readings:
+        return None
+    return max(readings)
+
+
+def read_gpu_temperatures() -> list[float]:
+    text = _run(
+        [
+            "nvidia-smi",
+            "--query-gpu=temperature.gpu",
+            "--format=csv,noheader,nounits",
+        ]
+    )
+    temps: list[float] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            temps.append(float(line))
+        except ValueError:
+            continue
+    return temps

@@ -1,0 +1,59 @@
+{
+  "as_of": "2026-12-01",
+  "note": "Illustrative reward rates used only to rank workloads. They are not live pool quotes. Electricity price is intentionally absent: the selector never subtracts it.",
+  "cpu_draw_watts_per_core": 12,
+  "cpu_randomx_hs_per_core": [
+    {"match": "ryzen 9 5950x", "hs": 1300},
+    {"match": "ryzen 7 5700", "hs": 1000},
+    {"match": "ryzen 5 5600x", "hs": 900},
+    {"match": "ryzen 5 5600", "hs": 850},
+    {"match": "ryzen 5 3600", "hs": 700},
+    {"match": "default", "hs": 450}
+  ],
+  "gpus": [
+    {"match": "rtx 4090", "kawpow_mhs": 55, "autolykos2_mhs": 270, "draw_watts": 320},
+    {"match": "rtx 4070", "kawpow_mhs": 28, "autolykos2_mhs": 120, "draw_watts": 180},
+    {"match": "rtx 3060", "kawpow_mhs": 21, "autolykos2_mhs": 95, "draw_watts": 130},
+    {"match": "rx 6600", "kawpow_mhs": 14, "autolykos2_mhs": 65, "draw_watts": 100},
+    {"match": "rx 580", "kawpow_mhs": 13, "autolykos2_mhs": 28, "draw_watts": 150},
+    {"match": "default_nvidia", "kawpow_mhs": 16, "autolykos2_mhs": 60, "draw_watts": 170},
+    {"match": "default_amd", "kawpow_mhs": 10, "autolykos2_mhs": 32, "draw_watts": 140}
+  ],
+  "workloads": [
+    {
+      "id": "monero-randomx",
+      "coin": "XMR",
+      "coin_name": "Monero",
+      "algorithm": "randomx",
+      "miner": "xmrig",
+      "devices": ["cpu"],
+      "hashrate_unit": "H/s",
+      "metric": "randomx_hs_per_core",
+      "usd_per_unit_per_day": 0.000012
+    },
+    {
+      "id": "ravencoin-kawpow",
+      "coin": "RVN",
+      "coin_name": "Ravencoin",
+      "algorithm": "kawpow",
+      "miner": "lolminer",
+      "lol_algo": "KAWPOW",
+      "devices": ["nvidia", "amd"],
+      "hashrate_unit": "MH/s",
+      "metric": "kawpow_mhs",
+      "usd_per_unit_per_day": 0.02
+    },
+    {
+      "id": "ergo-autolykos2",
+      "coin": "ERG",
+      "coin_name": "Ergo",
+      "algorithm": "autolykos2",
+      "miner": "lolminer",
+      "lol_algo": "AUTOLYKOS2",
+      "devices": ["nvidia", "amd"],
+      "hashrate_unit": "MH/s",
+      "metric": "autolykos2_mhs",
+      "usd_per_unit_per_day": 0.0045
+    }
+  ]
+}

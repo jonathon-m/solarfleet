@@ -1,0 +1,15 @@
+#!/bin/bash
+# Enable Wake-on-LAN on physical Ethernet interfaces. A missing ethtool
+# or a wireless device that rejects the flag is not a failure.
+set -u
+if [[ $# -ge 1 ]]; then
+  ethtool -s "$1" wol g || true
+  exit 0
+fi
+for path in /sys/class/net/*; do
+  name=$(basename "$path")
+  [[ "$name" == "lo" ]] && continue
+  [[ -e "$path/device" ]] || continue
+  ethtool -s "$name" wol g || true
+done
+exit 0

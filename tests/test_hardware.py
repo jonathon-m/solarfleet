@@ -1,0 +1,55 @@
+from solfleet.hardware import inventory_from_outputs, parse_lscpu, parse_lspci, parse_nvidia_smi
+
+
+LSCPU = """
+Architecture:                            x86_64
+CPU(s):                                  12
+Thread(s) per core:                      2
+Core(s) per socket:                      6
+Socket(s):                               1
+Model name:                              AMD Ryzen 5 5600 6-Core Processor
+"""
+
+NVIDIA = "0, NVIDIA GeForce RTX 4070, 12282, 550.90.07\n"
+
+LSPCI = """
+00:02.0 VGA compatible controller: Intel Corporation Alder Lake-S GT1 [UHD Graphics 730]
+01:00.0 VGA compatible controller: NVIDIA Corporation AD104 [GeForce RTX 4070] (rev a1)
+02:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Navi 23 [Radeon RX 6600] (rev c7)
+03:00.0 VGA compatible controller: Red Hat, Inc. Virtio 1.0 GPU (rev 01)
+"""
+
+MEMINFO = "MemTotal:       32768000 kB\n"
+
+
+def test_lscpu_and_nvidia_inventory():
+    cpu = parse_lscpu(LSCPU)
+    assert cpu is not None
+    assert cpu.physical_cores == 6
+    assert cpu.logical_cores == 12
+    inventory = inventory_from_outputs(lscpu=LSCPU, meminfo=MEMINFO, nvidia_smi=NVIDIA, lspci=LSPCI, rocm_ok=True)
+    assert inventory.memory_mb == 32000
+    vendors = [(gpu.vendor, gpu.runtime_ok, gpu.model) for gpu in inventory.gpus]
+    assert ("nvidia", True, "NVIDIA GeForce RTX 4070") in vendors
+    assert any(vendor == "amd" and runtime for vendor, runtime, _model in vendors)
+    assert all(gpu.vendor != "intel" for gpu in inventory.gpus)
+
+
+def test_nvidia_without_runtime_is_visible_but_not_runnable():
+    inventory = inventory_from_outputs(lscpu=LSCPU, meminfo=MEMINFO, nvidia_smi="", lspci=LSPCI, rocm_ok=False)
+    nvidia = [gpu for gpu in inventory.gpus if gpu.vendor == "nvidia"]
+    amd = [gpu for gpu in inventory.gpus if gpu.vendor == "amd"]
+    assert nvidia and nvidia[0].runtime_ok is False
+    assert amd and amd[0].runtime_ok is False
+
+
+def test_lspci_ignores_integrated_and_virtual_gpus():
+    found = parse_lspci(LSPCI)
+    assert [vendor for vendor, _model in found] == ["nvidia", "amd"]
+
+
+def test_nvidia_smi_parser():
+    gpus = parse_nvidia_smi(NVIDIA)
+    assert gpus[0].index == 0
+    assert gpus[0].memory_mb == 12282
+    assert gpus[0].runtime_ok is True

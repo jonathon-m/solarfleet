@@ -1,0 +1,1 @@
+ssmf ALL=(root) NOPASSWD: /usr/local/sbin/solfleet-shutdown

@@ -1,0 +1,19 @@
+[Unit]
+Description=Solfleet mining controller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ssmf
+Group=ssmf
+SupplementaryGroups=render video
+WorkingDirectory=/var/lib/solfleet
+StateDirectory=solfleet
+ExecStart=/opt/solfleet/venv/bin/solfleet client --config /etc/solfleet/machine.yaml
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

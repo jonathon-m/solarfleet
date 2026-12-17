@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+import logging
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import httpx
+
+from solfleet.catalog import load_catalog
+from solfleet.config import ClientSettings, utcnow
+from solfleet.fixtures import load_fixture
+from solfleet.hardware import (
+    InventoryError,
+    detect_hardware,
+    read_cpu_temperature,
+    read_gpu_temperatures,
+)
+from solfleet.miners import MinerSupervisor, argv_for
+from solfleet.models import Inventory, Verdict
+from solfleet.permission import evaluate_permission, next_action
+from solfleet.safety import ThermalLimits, thermal_decision
+from solfleet.selection import select_workloads
+
+logger = logging.getLogger("solfleet.client")
+
+
+class HttpTransport:
+    def __init__(self, settings: ClientSettings):
+        self.settings = settings
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.settings.token}"}
+
+    def fetch(self) -> tuple[bool, object]:
+        url = self.settings.orchestrator_url.rstrip("/") + f"/api/v1/permission/{self.settings.machine_id}"
+        try:
+            response = httpx.get(url, headers=self._headers(), timeout=5)
+        except httpx.HTTPError as exc:
+            return False, exc.__class__.__name__
+        if response.status_code != 200:
+            return True, {
+                "machine_id": self.settings.machine_id,
+                "allowed": False,
+                "reason": f"Orchestrator returned HTTP {response.status_code}.",
+            }
+        try:
+            return True, response.json()
+        except ValueError:
+            return True, None
+
+    def report(self, payload: dict) -> None:
+        url = (
+            self.settings.orchestrator_url.rstrip("/")
+            + f"/api/v1/machines/{self.settings.machine_id}/status"
+        )
+        try:
+            httpx.post(url, headers=self._headers(), json=payload, timeout=5)
+        except httpx.HTTPError:
+            logger.warning("status report did not reach the orchestrator")
+
+
+def installed_miners(settings: ClientSettings) -> set[str]:
+    if settings.simulate:
+        return {"xmrig", "lolminer"}
+    found: set[str] = set()
+    defaults = {"xmrig": "xmrig", "lolminer": "lolMiner"}
+    for name, default in defaults.items():
+        configured = settings.miner_binaries.get(name)
+        path = configured or shutil.which(default)
+        if path and Path(path).exists() and os_access(path):
+            found.add(name)
+    return found
+
+
+def os_access(path: str) -> bool:
+    candidate = Path(path)
+    return candidate.is_file() and os_executable(candidate)
+
+
+def os_executable(path: Path) -> bool:
+    return path.stat().st_mode & 0o111 != 0
+
+
+class Controller:
+    def __init__(
+        self,
+        settings: ClientSettings,
+        transport: HttpTransport | None = None,
+        inventory: Inventory | None = None,
+        inventory_error: str | None = None,
+        supervisor: MinerSupervisor | None = None,
+        clock=utcnow,
+    ):
+        self.settings = settings
+        self.transport = transport or HttpTransport(settings)
+        self.clock = clock
+        self.supervisor = supervisor or MinerSupervisor()
+        self.catalog = load_catalog()
+        self.installed = installed_miners(settings)
+        self.inventory = inventory
+        self.inventory_error = inventory_error
+        self.selection = None
+        self.verdict = Verdict.deny("No permission response yet.")
+        self.state = "idle"
+        self.last_error: str | None = inventory_error
+        self.cpu_blocked = False
+        self.gpu_blocked = False
+        self._shutdown_sent = False
+        if self.inventory is None and self.inventory_error is None:
+            self._load_inventory()
+
+    def _load_inventory(self) -> None:
+        try:
+            if self.settings.fixture:
+                self.inventory = load_fixture(self.settings.fixture)
+            else:
+                self.inventory = detect_hardware()
+        except (InventoryError, KeyError, OSError) as exc:
+            self.inventory = None
+            self.inventory_error = str(exc)
+            self.last_error = str(exc)
+
+    def _temps(self) -> tuple[float | None, list[float]]:
+        if self.settings.simulate:
+            cpu = 58.0
+            gpus = [67.0 for gpu in (self.inventory.gpus if self.inventory else [])]
+            return cpu, gpus
+        return read_cpu_temperature(), read_gpu_temperatures()
+
+    def _argv(self, choice):
+        binary = self.settings.miner_binaries.get(choice.miner, choice.miner)
+        return argv_for(
+            choice,
+            simulate=self.settings.simulate,
+            binary=binary,
+            pool=self.settings.pools.get(choice.coin, ""),
+            wallet=self.settings.wallets.get(choice.coin, ""),
+            worker=self.settings.machine_id,
+        )
+
+    def _select(self, power_limit: float | None):
+        assert self.inventory is not None
+        return select_workloads(
+            self.inventory,
+            self.catalog,
+            installed_miners=self.installed,
+            wallets=self.settings.wallets,
+            require_wallets=not self.settings.simulate,
+            allow_concurrent=self.settings.allow_concurrent_cpu_gpu,
+            cpu_enabled=self.settings.cpu_enabled and not self.cpu_blocked,
+            gpu_enabled=self.settings.gpu_enabled and not self.gpu_blocked,
+            reserve_cores=self.settings.reserve_cores,
+            power_limit_watts=power_limit,
+        )
+
+    def step(self) -> str:
+        now = self.clock()
+        ok, payload = self.transport.fetch()
+        if not ok:
+            self.verdict = Verdict.deny(f"Lost contact with the orchestrator ({payload}).")
+        else:
+            self.verdict = evaluate_permission(payload, machine_id=self.settings.machine_id, now=now)
+
+        if self.inventory is None:
+            self.supervisor.stop_all()
+            self.state = "error"
+            self.last_error = self.inventory_error
+            self.transport.report(self.status())
+            return "hold"
+
+        cpu_temp, gpu_temps = self._temps()
+        thermal = thermal_decision(
+            cpu_temp_c=cpu_temp,
+            gpu_temps_c=gpu_temps,
+            limits=ThermalLimits(
+                self.settings.cpu_temp_c,
+                self.settings.gpu_temp_c,
+                self.settings.resume_margin_c,
+            ),
+            cpu_blocked=self.cpu_blocked,
+            gpu_blocked=self.gpu_blocked,
+        )
+        self.cpu_blocked = thermal.block_cpu
+        self.gpu_blocked = thermal.block_gpu
+        self._cpu_temp = cpu_temp
+        self._gpu_temps = gpu_temps
+
+        limit = self.verdict.power_limit_watts if self.verdict.allowed else None
+        self.selection = self._select(limit)
+        action = next_action(
+            verdict=self.verdict,
+            miners_running=self.supervisor.any_running(),
+            now=now,
+        )
+        if action in {"stop", "shutdown"} or (thermal.block_cpu and thermal.block_gpu):
+            self.supervisor.stop_all()
+        if action == "shutdown" and not self.supervisor.any_running():
+            self._shutdown()
+            self.state = "idle"
+        elif action == "start" and not (thermal.block_cpu and thermal.block_gpu):
+            launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
+            self.last_error = launch_error
+            self.state = "mining" if self.supervisor.any_running() else "idle"
+            if thermal.messages and not self.supervisor.any_running():
+                self.state = "paused"
+                self.last_error = " ".join(thermal.messages)
+            elif thermal.messages:
+                self.last_error = " ".join(thermal.messages)
+        else:
+            self.state = "paused" if thermal.messages else "idle"
+            self.last_error = " ".join(thermal.messages) or None
+            if not self.verdict.allowed:
+                self.last_error = None
+                self.state = "idle"
+
+        if self.inventory_error:
+            self.state = "error"
+            self.last_error = self.inventory_error
+        self.transport.report(self.status())
+        return action
+
+    def _shutdown(self) -> None:
+        if self._shutdown_sent:
+            return
+        if not self.settings.allow_remote_shutdown or not self.settings.shutdown_command:
+            logger.info("shutdown requested; this machine is not configured to power off")
+            self.last_error = "Shutdown was requested. This controller is not configured to power off."
+            return
+        logger.info("powering off because mining permission was withdrawn")
+        subprocess.Popen(self.settings.shutdown_command)
+        self._shutdown_sent = True
+
+    def status(self) -> dict:
+        hardware = self.inventory.summary() if self.inventory else "unknown"
+        summary = self.selection.summary if self.selection else (self.inventory_error or "No selection yet.")
+        notes = self.selection.notes[:40] if self.selection else []
+        healthy = self.inventory_error is None and self.state != "error"
+        return {
+            "machine_id": self.settings.machine_id,
+            "name": self.settings.name,
+            "state": self.state,
+            "simulated": self.settings.simulate,
+            "controller_healthy": healthy,
+            "error": self.last_error,
+            "hardware_summary": hardware,
+            "selection_summary": summary,
+            "selection_notes": notes,
+            "workloads": self.supervisor.snapshots(),
+            "temps": {
+                "cpu_c": getattr(self, "_cpu_temp", None),
+                "gpus": getattr(self, "_gpu_temps", []),
+            },
+            "nominal_watts": self.settings.nominal_watts,
+            "mac": self.settings.mac,
+            "permission_allowed": self.verdict.allowed,
+            "permission_reason": self.verdict.reason,
+        }
+
+    def run(self) -> None:
+        logger.info("controller started for %s; mining stays off until a lease arrives", self.settings.machine_id)
+        while True:
+            try:
+                self.step()
+            except Exception:
+                logger.exception("controller step failed; stopping miners")
+                self.supervisor.stop_all()
+                self.state = "error"
+                self.last_error = "Controller step failed. Miners were stopped."
+            wait = max(1.0, float(self.settings.poll_interval_seconds))
+            deadline = self.verdict.lease_expires_at if self.verdict.allowed else None
+            slept = 0.0
+            while slept < wait:
+                if deadline is not None and utcnow() >= deadline:
+                    break
+                time.sleep(min(1.0, wait - slept))
+                slept += 1.0

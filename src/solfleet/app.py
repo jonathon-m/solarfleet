@@ -1,0 +1,221 @@
+from __future__ import annotations
+
+import asyncio
+import hmac
+import json
+import logging
+from contextlib import asynccontextmanager, suppress
+from importlib.resources import files
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from solfleet.config import OrchestratorSettings
+from solfleet.service import FleetService
+
+logger = logging.getLogger("solfleet.http")
+
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+class ScenarioIn(BaseModel):
+    name: str
+    solar_watts: float | None = None
+    house_watts: float | None = None
+    battery_soc: float | None = None
+
+
+class ThresholdIn(BaseModel):
+    start_surplus_watts: float | None = None
+    stop_surplus_watts: float | None = None
+    start_delay_seconds: float | None = None
+    stop_delay_seconds: float | None = None
+    min_battery_soc: float | None = None
+    fleet_power_cap_watts: float | None = None
+    shutdown_when_revoked: bool | None = None
+    idle_before_shutdown_seconds: float | None = None
+
+
+class MachineIn(BaseModel):
+    machine_id: str
+    name: str | None = None
+    mac: str | None = None
+    priority: int = 0
+    nominal_watts: float = 0
+    wake_on_permit: bool = True
+
+
+class OverrideIn(BaseModel):
+    mode: str = Field(pattern="^(follow|allow|deny)$")
+
+
+def _authorized(request: Request, settings: OrchestratorSettings) -> bool:
+    header = request.headers.get("authorization", "")
+    if not header.startswith("Bearer ") or not settings.token:
+        return False
+    got = header[len("Bearer ") :]
+    try:
+        return hmac.compare_digest(got.encode(), settings.token.encode())
+    except Exception:
+        return False
+
+
+def _require_token(request: Request, settings: OrchestratorSettings) -> None:
+    if not _authorized(request, settings):
+        raise HTTPException(status_code=401, detail="Token refused.")
+
+
+def create_app(
+    settings: OrchestratorSettings,
+    service: FleetService | None = None,
+) -> FastAPI:
+    fleet = service or FleetService(settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        task = None
+        if settings.start_loop:
+            task = asyncio.create_task(_tick_loop(fleet))
+        yield
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(title="Solfleet", lifespan=lifespan)
+    app.state.fleet = fleet
+    app.state.settings = settings
+
+    @app.middleware("http")
+    async def reject_cross_site(request: Request, call_next):
+        if request.method in UNSAFE:
+            site = request.headers.get("sec-fetch-site")
+            if site is not None and site not in {"same-origin", "none"}:
+                return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
+        return await call_next(request)
+
+    @app.get("/api/health")
+    async def health():
+        return {"ok": True, "service": "solfleet"}
+
+    @app.get("/api/overview")
+    async def overview():
+        return fleet.overview()
+
+    @app.get("/api/v1/permission/{machine_id}")
+    async def permission(machine_id: str, request: Request):
+        _require_token(request, settings)
+        return fleet.permission_document(machine_id)
+
+    @app.post("/api/v1/machines/{machine_id}/status")
+    async def status(machine_id: str, request: Request):
+        _require_token(request, settings)
+        try:
+            payload = await request.json()
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail="Status was not valid JSON.") from exc
+        try:
+            fleet.ingest_status(machine_id, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True}
+
+    @app.post("/api/scenario")
+    async def scenario(body: ScenarioIn, request: Request):
+        _require_token(request, settings)
+        try:
+            fleet.set_scenario(
+                body.name,
+                solar_watts=body.solar_watts,
+                house_watts=body.house_watts,
+                battery_soc=body.battery_soc,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        fleet.tick()
+        return fleet.overview()
+
+    @app.post("/api/policy")
+    async def policy(body: ThresholdIn, request: Request):
+        _require_token(request, settings)
+        try:
+            fleet.update_thresholds(body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        fleet.tick()
+        return fleet.overview()
+
+    @app.post("/api/machines")
+    async def add_machine(body: MachineIn, request: Request):
+        _require_token(request, settings)
+        try:
+            fleet.register(
+                body.machine_id,
+                name=body.name,
+                mac=body.mac,
+                priority=body.priority,
+                nominal_watts=body.nominal_watts,
+                wake_on_permit=body.wake_on_permit,
+                origin="client",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return fleet.overview()
+
+    @app.post("/api/machines/{machine_id}/override")
+    async def override(machine_id: str, body: OverrideIn, request: Request):
+        _require_token(request, settings)
+        try:
+            fleet.set_override(machine_id, body.mode)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Unknown machine.") from exc
+        fleet.tick()
+        return fleet.overview()
+
+    @app.post("/api/machines/{machine_id}/wake")
+    async def wake(machine_id: str, request: Request):
+        _require_token(request, settings)
+        try:
+            fleet.wake(machine_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Unknown machine.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        fleet.tick()
+        return fleet.overview()
+
+    @app.post("/api/machines/{machine_id}/shutdown")
+    async def shutdown(machine_id: str, request: Request):
+        _require_token(request, settings)
+        try:
+            fleet.request_shutdown(machine_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Unknown machine.") from exc
+        fleet.tick()
+        return fleet.overview()
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index():
+        html = files("solfleet").joinpath("web/index.html").read_text(encoding="utf-8")
+        token = settings.token if settings.expose_demo_token else ""
+        boot = json.dumps({"demoToken": token, "demo": settings.demo_mode})
+        html = html.replace("/*__BOOT__*/", f"window.SOLFLEET_BOOT = {boot};")
+        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+    web = Path(str(files("solfleet").joinpath("web")))
+    app.mount("/static", StaticFiles(directory=web), name="static")
+    return app
+
+
+async def _tick_loop(fleet: FleetService) -> None:
+    while True:
+        try:
+            fleet.tick()
+        except Exception:
+            logger.exception("orchestrator tick failed")
+        await asyncio.sleep(1)
