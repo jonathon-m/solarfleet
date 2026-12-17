@@ -11,6 +11,14 @@ function token() {
   return sessionStorage.getItem(tokenKey) || "";
 }
 
+function coins(amount, unit) {
+  if (amount == null || Number.isNaN(amount)) return "—";
+  const abs = Math.abs(amount);
+  const digits = abs === 0 ? 0 : abs >= 100 ? 2 : abs >= 1 ? 4 : 6;
+  const text = amount.toLocaleString("en-AU", { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  return text + " " + unit;
+}
+
 function watts(value) {
   if (value == null || Number.isNaN(value)) return "—";
   const sign = value < 0 ? "−" : "";
@@ -160,6 +168,40 @@ function workloadList(items, empty) {
     list.append(li);
   }
   return list;
+}
+
+function renderBalances(rows, serverTime) {
+  const root = $("balances");
+  root.replaceChildren();
+  const checked = rows.find((row) => row.checked_at);
+  $("balance-note").textContent = checked
+    ? "Checked " + sydney(checked.checked_at)
+    : "Not checked yet";
+  for (const row of rows) {
+    const card = document.createElement("article");
+    card.className = "bay";
+    const title = document.createElement("h3");
+    title.textContent = row.coin_name;
+    const figure = document.createElement("p");
+    figure.className = "balance-figure";
+    if (row.wallet_status === "ok") figure.textContent = coins(row.wallet_amount, row.unit);
+    else if (row.wallet_status === "private") figure.textContent = "Hidden";
+    else figure.textContent = "—";
+    const wallet = document.createElement("p");
+    wallet.className = "hardware";
+    wallet.textContent = row.wallet_detail || "";
+    const pool = document.createElement("p");
+    pool.className = "hardware";
+    if (row.pool_status === "ok") {
+      pool.textContent = "Unpaid at the pool: " + coins(row.pool_amount, row.unit);
+    } else if (row.pool_detail && row.pool_detail !== row.wallet_detail) {
+      pool.textContent = row.pool_detail;
+    }
+    card.append(title, figure, wallet);
+    if (pool.textContent) card.append(pool);
+    root.append(card);
+  }
+  if (serverTime && !checked) $("balance-note").textContent = "Not checked yet";
 }
 
 function renderMachine(machine) {
@@ -318,6 +360,8 @@ function render(data) {
     button.setAttribute("aria-pressed", String(button.dataset.scenario === readings.scenario));
   });
   $("manual").hidden = readings.scenario !== "manual";
+
+  renderBalances(data.balances || [], data.server_time);
 
   const counts = { mining: 0, idle: 0, offline: 0, error: 0, paused: 0 };
   for (const machine of data.machines) counts[machine.presence] = (counts[machine.presence] || 0) + 1;

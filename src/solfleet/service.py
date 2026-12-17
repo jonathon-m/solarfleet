@@ -4,6 +4,7 @@ import json
 import logging
 import math
 import re
+import threading
 import time
 from dataclasses import dataclass
 from datetime import timedelta
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import httpx
 
+from solfleet.balances import BalanceCache, publish_home_assistant
 from solfleet.catalog import load_catalog
 from solfleet.config import OrchestratorSettings, iso, utcnow
 from solfleet.fixtures import garage, loft, shed
@@ -100,6 +102,10 @@ class FleetService:
         if settings.demo_mode:
             self._seed_demo()
         self.log("Solfleet orchestrator is up.")
+        self._balances = BalanceCache()
+        self._balance_stop = threading.Event()
+        if settings.start_loop:
+            threading.Thread(target=self._balance_loop, name="solfleet-balances", daemon=True).start()
 
     def _policy_config(self) -> PolicyConfig:
         return PolicyConfig(
@@ -132,6 +138,17 @@ class FleetService:
         self._record_sample()
         self._log_policy()
         self._log_presence()
+
+    def refresh_balances(self, force: bool = False) -> None:
+        self._balances.refresh(self.settings, force=force, publish=publish_home_assistant)
+
+    def _balance_loop(self) -> None:
+        while not self._balance_stop.is_set():
+            try:
+                self.refresh_balances(force=True)
+            except Exception:
+                logger.warning("balance refresh failed", exc_info=True)
+            self._balance_stop.wait(120)
 
     def run_forever(self) -> None:
         while True:
@@ -325,6 +342,7 @@ class FleetService:
             },
             "catalog": {"as_of": self.catalog.as_of, "note": self.catalog.note},
             "client_setup": public_client_setup(self.settings),
+            "balances": self._balances.snapshot(self.settings),
             "server_time": iso(utcnow()),
         }
 

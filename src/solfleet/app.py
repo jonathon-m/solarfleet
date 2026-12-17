@@ -116,6 +116,7 @@ def create_app(
 
     @app.get("/api/overview")
     async def overview():
+        await asyncio.to_thread(fleet.refresh_balances)
         return fleet.overview()
 
     @app.get("/api/v1/permission/{machine_id}")

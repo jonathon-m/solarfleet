@@ -63,6 +63,8 @@ solfleet flash stage-addon --out ./dist/solfleet-addon
 
 Copy `dist/solfleet-addon` to the Home Assistant host as a local add-on named `solfleet`. Install it from the add-on store. Set the sensor entity ids, the Monero, Ravencoin, and Ergo wallets, and the same fleet token the PCs use. Leave the token blank to have one written to `/data/solfleet-token` on first start. A discovered PC receives only the wallets its CPU or GPUs can use, plus the pools and client options saved in the app.
 
+The panel reads balances for those wallets. Ravencoin and Ergo come from the public chain. Monero does not publish a balance for an address, so that card says the wallet is hidden and, when the pool is SupportXMR, MoneroOcean, or 2Miners, shows the unpaid pool amount separately. The same figures are published to Home Assistant as `sensor.solfleet_ravencoin_wallet`, `sensor.solfleet_ergo_wallet`, `sensor.solfleet_monero_wallet`, and a matching `_unpaid` sensor for each coin. The address itself is not sent.
+
 Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. The panel is served on port 8741. Point `solar_sensor` and `house_sensor` at watt entities, or set `grid_export_sensor` to a signed export entity (positive means the house is exporting). `min_battery_soc: -1` ignores the battery. `fleet_power_cap_watts: 0` disables the cap.
 
 Put the mining PCs on the same LAN as Home Assistant. If an old router is reused as a switch, disable its DHCP server and connect the upstream network to a LAN port.

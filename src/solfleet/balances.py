@@ -1,0 +1,326 @@
+"""Read wallet balances for the coins configured in the app.
+
+Ravencoin and Ergo publish an address balance. Monero does not: only the
+pool's unpaid amount can be shown, and it is labeled as unpaid, not as the wallet.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import threading
+import urllib.error
+import urllib.request
+from decimal import Decimal, InvalidOperation
+from urllib.parse import quote
+
+import httpx
+
+from solfleet.config import iso, utcnow
+from solfleet.provisioning import COIN_NAMES, COINS, usable_pools, usable_wallets
+
+logger = logging.getLogger("solfleet.balances")
+
+_B58 = "1-9A-HJ-NP-Za-km-z"
+ADDRESS_RE = {
+    "XMR": re.compile(rf"^[48][{_B58}]{{94}}$|^4[{_B58}]{{105}}$"),
+    "RVN": re.compile(rf"^R[{_B58}]{{25,40}}$"),
+    "ERG": re.compile(rf"^[{_B58}]{{40,120}}$"),
+}
+POOL_SCALE = {"XMR": 10**12, "RVN": 10**8, "ERG": 10**9}
+UNITS = {"XMR": "XMR", "RVN": "RVN", "ERG": "ERG"}
+
+
+def looks_like_address(coin: str, address: str) -> bool:
+    pattern = ADDRESS_RE.get(coin)
+    return bool(pattern and pattern.fullmatch(address))
+
+
+def http_get_json(url: str, timeout: float = 4.0) -> tuple[int, object]:
+    request = urllib.request.Request(
+        url,
+        headers={"Accept": "application/json", "User-Agent": "solfleet"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read(1_000_000)
+            return response.status, _decode(raw)
+    except urllib.error.HTTPError as exc:
+        try:
+            raw = exc.read(100_000)
+        except Exception:
+            raw = b""
+        return exc.code, _decode(raw)
+
+
+def collect_balances(settings, fetch=http_get_json) -> list[dict]:
+    wallets = usable_wallets(getattr(settings, "wallets", {}) or {})
+    pools = usable_pools(getattr(settings, "pools", {}) or {})
+    rows = []
+    for coin in COINS:
+        address = wallets.get(coin, "")
+        pool = pools.get(coin, "")
+        rows.append(_one(coin, address, pool, fetch))
+    return rows
+
+
+class NotChecked(Exception):
+    """Raised by the placeholder fetcher before the first lookup."""
+
+
+def publish_home_assistant(settings, rows: list[dict], post=None) -> None:
+    """Push numeric states Home Assistant can graph. Addresses are not included."""
+    base = (getattr(settings, "ha_base_url", None) or "").rstrip("/")
+    token = getattr(settings, "ha_token", None)
+    if not base or not token:
+        return
+    sender = post or _ha_post
+    for row in rows:
+        coin = row["coin"].lower()
+        _put(sender, base, token, f"sensor.solfleet_{coin}_wallet", _wallet_state(row), {
+            "friendly_name": f"Solfleet {row['coin_name']} wallet",
+            "icon": "mdi:wallet",
+            "unit_of_measurement": row["unit"],
+            "status": row["wallet_status"],
+            "detail": row["wallet_detail"],
+        })
+        _put(sender, base, token, f"sensor.solfleet_{coin}_unpaid", _pool_state(row), {
+            "friendly_name": f"Solfleet {row['coin_name']} unpaid",
+            "icon": "mdi:pickaxe",
+            "unit_of_measurement": row["unit"],
+            "status": row["pool_status"],
+            "detail": row["pool_detail"],
+        })
+
+
+class BalanceCache:
+    def __init__(self, fetch=http_get_json, interval: float = 120.0):
+        self.fetch = fetch
+        self.interval = interval
+        self.rows: list[dict] = []
+        self._mono = 0.0
+        self._busy = False
+        self._lock = threading.Lock()
+
+    def refresh(self, settings, *, force: bool = False, publish=None) -> None:
+        import time
+
+        with self._lock:
+            if self._busy:
+                return
+            if not force and self.rows and time.monotonic() - self._mono < self.interval:
+                return
+            self._busy = True
+        try:
+            rows = collect_balances(settings, self.fetch)
+            checked = iso(utcnow())
+            for row in rows:
+                row["checked_at"] = checked
+        except Exception:
+            logger.warning("balance lookup failed", exc_info=True)
+            rows = None
+        with self._lock:
+            self._busy = False
+            if rows is not None:
+                self.rows = rows
+                self._mono = time.monotonic()
+        if rows is not None and publish is not None:
+            try:
+                publish(settings, rows)
+            except Exception:
+                logger.warning("could not publish wallet balances to Home Assistant", exc_info=True)
+
+    def snapshot(self, settings) -> list[dict]:
+        if self.rows:
+            return [dict(row) for row in self.rows]
+        return collect_balances(settings, fetch=_not_checked)
+
+
+def _not_checked(_url: str):
+    raise NotChecked()
+
+
+def _one(coin: str, address: str, pool: str, fetch) -> dict:
+    unit = UNITS[coin]
+    row = {
+        "coin": coin,
+        "coin_name": COIN_NAMES[coin],
+        "unit": unit,
+        "wallet_status": "unset",
+        "wallet_amount": None,
+        "wallet_detail": "No wallet saved in the app.",
+        "pool_status": "unset",
+        "pool_amount": None,
+        "pool_detail": "No pool configured.",
+        "checked_at": None,
+    }
+    if not address:
+        return row
+    if not looks_like_address(coin, address):
+        row["wallet_status"] = "invalid"
+        name = COIN_NAMES[coin]
+        article = "an" if name[:1].lower() in "aeiou" else "a"
+        row["wallet_detail"] = f"The saved address is not {article} {name} address."
+        row["pool_status"] = "invalid"
+        row["pool_detail"] = row["wallet_detail"]
+        return row
+    if coin == "XMR":
+        row["wallet_status"] = "private"
+        row["wallet_detail"] = "Monero does not publish a balance for an address."
+    else:
+        _fill_chain(row, coin, address, fetch)
+    if pool:
+        _fill_pool(row, coin, address, pool, fetch)
+    else:
+        row["pool_status"] = "unset"
+        row["pool_detail"] = "No pool configured."
+    return row
+
+
+def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
+    quoted = quote(address, safe="")
+    if coin == "RVN":
+        url = f"https://api.ravencoinexplorer.com/api/v1/address/{quoted}?utxo_limit=0"
+    else:
+        url = f"https://api.ergoplatform.com/api/v1/addresses/{quoted}/balance/confirmed"
+    try:
+        status, body = fetch(url)
+    except NotChecked:
+        row["wallet_status"] = "pending"
+        row["wallet_detail"] = "Checking the explorer."
+        return
+    except Exception:
+        row["wallet_status"] = "unavailable"
+        row["wallet_detail"] = "The explorer did not answer."
+        return
+    if status == 404:
+        row["wallet_status"] = "ok"
+        row["wallet_amount"] = 0.0
+        row["wallet_detail"] = "No coins have been seen at this address."
+        return
+    if status != 200 or not isinstance(body, dict):
+        row["wallet_status"] = "unavailable"
+        row["wallet_detail"] = "The explorer did not return a balance."
+        return
+    if coin == "RVN":
+        data = body.get("data") if isinstance(body.get("data"), dict) else body
+        amount = _number(data.get("balance_rvn") if isinstance(data, dict) else None)
+    else:
+        nano = body.get("nanoErgs")
+        amount = None if nano is None else _number(nano, scale=10**9)
+    if amount is None:
+        row["wallet_status"] = "unavailable"
+        row["wallet_detail"] = "The explorer did not return a balance."
+        return
+    row["wallet_status"] = "ok"
+    row["wallet_amount"] = amount
+    chain = "Ravencoin" if coin == "RVN" else "Ergo"
+    row["wallet_detail"] = f"On the {chain} chain."
+
+
+def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
+    host = pool.rsplit(":", 1)[0].lower()
+    quoted = quote(address, safe="")
+    if host.endswith("supportxmr.com"):
+        url = f"https://supportxmr.com/api/miner/{quoted}/stats"
+        scale = 10**12
+        field = "amtDue"
+        nested = False
+    elif host.endswith("moneroocean.stream"):
+        url = f"https://api.moneroocean.stream/miner/{quoted}/stats"
+        scale = 10**12
+        field = "amtDue"
+        nested = False
+    elif host.endswith("2miners.com"):
+        url = f"https://{host}/api/accounts/{quoted}/stats"
+        scale = POOL_SCALE[coin]
+        field = "balance"
+        nested = True
+    else:
+        row["pool_status"] = "unsupported"
+        row["pool_detail"] = "This pool does not publish a public balance."
+        return
+    try:
+        status, body = fetch(url)
+    except NotChecked:
+        row["pool_status"] = "pending"
+        row["pool_detail"] = "Checking the pool."
+        return
+    except Exception:
+        row["pool_status"] = "unavailable"
+        row["pool_detail"] = "The pool did not answer."
+        return
+    if status == 404:
+        row["pool_status"] = "ok"
+        row["pool_amount"] = 0.0
+        row["pool_detail"] = f"Nothing unpaid at {host} yet."
+        return
+    if status != 200 or not isinstance(body, dict):
+        row["pool_status"] = "unavailable"
+        row["pool_detail"] = "The pool did not return a balance."
+        return
+    source = body.get("stats") if nested else body
+    if not isinstance(source, dict):
+        row["pool_status"] = "unavailable"
+        row["pool_detail"] = "The pool did not return a balance."
+        return
+    amount = _number(source.get(field), scale=scale)
+    if amount is None:
+        row["pool_status"] = "unavailable"
+        row["pool_detail"] = "The pool did not return a balance."
+        return
+    row["pool_status"] = "ok"
+    row["pool_amount"] = amount
+    row["pool_detail"] = f"Unpaid at {host}."
+
+
+def _number(value: object, scale: int | None = None) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return None
+    if scale:
+        number /= Decimal(scale)
+    return float(number)
+
+
+def _decode(raw: bytes) -> object:
+    if not raw:
+        return None
+    try:
+        return json.loads(raw.decode())
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+
+
+def _wallet_state(row: dict) -> str:
+    if row["wallet_status"] == "ok" and row["wallet_amount"] is not None:
+        return _state_number(row["wallet_amount"])
+    return "unavailable"
+
+
+def _pool_state(row: dict) -> str:
+    if row["pool_status"] == "ok" and row["pool_amount"] is not None:
+        return _state_number(row["pool_amount"])
+    return "unavailable"
+
+
+def _state_number(amount: float) -> str:
+    text = f"{amount:.8f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _ha_post(url: str, token: str, body: dict) -> None:
+    httpx.post(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        json=body,
+        timeout=4,
+    )
+
+
+def _put(sender, base: str, token: str, entity: str, state: str, attributes: dict) -> None:
+    sender(f"{base}/api/states/{entity}", token, {"state": state, "attributes": attributes})
