@@ -40,6 +40,14 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
     unit = (out / "payload" / "solfleet-miner.service").read_text(encoding="utf-8")
     assert "User=ssmf" in unit
     assert "Restart=always" in unit
+    provision = (out / "payload" / "provision.sh").read_text(encoding="utf-8")
+    installer = (out / "payload" / "solfleet-install-miners").read_text(encoding="utf-8")
+    miners = (out / "payload" / "solfleet-miners.service").read_text(encoding="utf-8")
+    assert "/usr/local/sbin/solfleet-install-miners" in provision
+    assert "solfleet.miner_install" in installer
+    assert "Before=solfleet-miner.service" in miners
+    assert "checks their checksums" in plan
+    assert stat.S_IMODE((out / "payload" / "solfleet-install-miners").stat().st_mode) == 0o755
 
 
 def test_stage_addon_is_buildable(tmp_path):

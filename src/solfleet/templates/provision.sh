@@ -41,8 +41,10 @@ fi
 
 install -m 0755 "${ROOT}/solfleet-wol" /usr/local/sbin/solfleet-wol
 install -m 0755 "${ROOT}/solfleet-shutdown" /usr/local/sbin/solfleet-shutdown
+install -m 0755 "${ROOT}/solfleet-install-miners" /usr/local/sbin/solfleet-install-miners
 install -m 0440 "${ROOT}/sudoers" /etc/sudoers.d/solfleet
 install -m 0644 "${ROOT}/solfleet-miner.service" /etc/systemd/system/solfleet-miner.service
+install -m 0644 "${ROOT}/solfleet-miners.service" /etc/systemd/system/solfleet-miners.service
 install -m 0644 "${ROOT}/solfleet-wol.service" /etc/systemd/system/solfleet-wol.service
 install -m 0644 "${ROOT}/70-wol.rules" /etc/udev/rules.d/70-solfleet-wol.rules
 
@@ -50,6 +52,8 @@ systemctl daemon-reload
 udevadm control --reload-rules || true
 systemctl enable solfleet-wol.service
 systemctl restart solfleet-wol.service || true
+systemctl enable solfleet-miners.service
+/usr/local/sbin/solfleet-install-miners
 systemctl enable solfleet-miner.service
 systemctl restart solfleet-miner.service
 

@@ -194,6 +194,8 @@ def build_plan(
         ("solfleet-shutdown", 0o755),
         ("sudoers", 0o440),
         ("solfleet-miner.service", 0o644),
+        ("solfleet-miners.service", 0o644),
+        ("solfleet-install-miners", 0o755),
         ("solfleet-wol.service", 0o644),
         ("70-wol.rules", 0o644),
     ):
@@ -266,10 +268,12 @@ The controller runs as `ssmf`, not as root. The only root command it may run is 
 
 ## 5. Miners
 
-The provisioner does not download miner binaries.
+`provision.sh` downloads the pinned miners and checks their checksums before installing them.
 
-- CPU / RandomX: build or install [XMRig](https://github.com/xmrig/xmrig) at `/usr/local/bin/xmrig`.
-- NVIDIA and AMD GPUs: install [lolMiner](https://github.com/Lolliedieb/lolMiner-releases) at `/usr/local/bin/lolMiner`.
+- CPU / RandomX: XMRig 6.27.0 at `/usr/local/bin/xmrig`.
+- NVIDIA and AMD GPUs: lolMiner 1.98a at `/usr/local/bin/lolMiner`.
+- A later boot runs the same installer only when a binary is missing or does not match the pin.
+- These builds are for x86_64. Another architecture is reported and left without a miner.
 - NVIDIA machines also need the proprietary driver (`ubuntu-drivers install`, then reboot) so `nvidia-smi` works.
 - AMD machines need a driver stack that makes `rocm-smi` succeed. A GPU that shows up in `lspci` but has no runtime is reported and not used.
 

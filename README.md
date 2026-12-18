@@ -43,9 +43,9 @@ solfleet flash plan \
 
 Read `build/rig-shed/FLASH_PLAN.md` before booting anything. The autoinstall seed erases the target disk. The path that keeps an existing Ubuntu install is `sudo bash payload/provision.sh`.
 
-That script creates an unprivileged `ssmf` user, installs the controller, enables Wake-on-LAN across reboots, and starts the systemd service. The service comes up idle. The only root command `ssmf` may run is `/usr/local/sbin/solfleet-shutdown`.
+That script creates an unprivileged `ssmf` user, installs the controller, downloads XMRig 6.27.0 and lolMiner 1.98a after checking their checksums, enables Wake-on-LAN across reboots, and starts the systemd service. The service comes up idle. A later boot installs a miner only when its file is missing or does not match the pin. The only root command `ssmf` may run is `/usr/local/sbin/solfleet-shutdown`.
 
-Miner binaries are not downloaded for you. Install [XMRig](https://github.com/xmrig/xmrig) at `/usr/local/bin/xmrig` for CPU RandomX, and [lolMiner](https://github.com/Lolliedieb/lolMiner-releases) at `/usr/local/bin/lolMiner` for NVIDIA and AMD GPUs. NVIDIA also needs a driver that makes `nvidia-smi` work. AMD needs a stack that makes `rocm-smi` succeed. A GPU with no runtime is reported and left idle.
+The published builds are x86_64. NVIDIA also needs a driver that makes `nvidia-smi` work. AMD needs a stack that makes `rocm-smi` succeed. A GPU with no runtime is reported and left idle.
 
 The fleet token belongs in `/etc/solfleet/secrets/client.yaml`, mode `0600`. Do not commit that file. Wallets are not copied onto the PC by hand. After the controller checks in, the app sends the addresses and pools that match the hardware it reported, and the shared temperature, core, and poll settings.
 
