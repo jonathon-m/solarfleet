@@ -27,9 +27,32 @@ from solfleet.provisioning import (
     update_profile,
 )
 from solfleet.selection import select_workloads
-from solfleet.wol import send_magic_packet
+from solfleet.wol import canonical_mac, send_magic_packet
 
 logger = logging.getLogger("solfleet.orchestrator")
+
+_KILOWATT_UNITS = {"kw", "kilowatt", "kilowatts"}
+_WATT_UNITS = {"", "w", "watt", "watts"}
+
+
+def plain_number(state: object) -> float | None:
+    try:
+        return float(str(state).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def power_to_watts(state: object, unit: object) -> float | None:
+    """Convert a Home Assistant power reading to watts. Kilowatts are scaled."""
+    value = plain_number(state)
+    if value is None:
+        return None
+    key = str(unit or "").strip().lower().replace(" ", "")
+    if key in _WATT_UNITS:
+        return value
+    if key in _KILOWATT_UNITS:
+        return value * 1000.0
+    return None
 
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 
@@ -279,6 +302,13 @@ class FleetService:
         nominal = payload.get("nominal_watts")
         if isinstance(nominal, (int, float)) and not isinstance(nominal, bool) and nominal > 0:
             machine.nominal_watts = float(nominal)
+        reported_mac = payload.get("mac")
+        if isinstance(reported_mac, str) and reported_mac.strip() and not machine.mac:
+            try:
+                machine.mac = canonical_mac(reported_mac)
+                machine.wake_on_permit = True
+            except ValueError:
+                logger.warning("Ignored a MAC address from %s.", machine.name)
         devices = parse_devices(payload)
         if devices is not None and devices != machine.devices:
             machine.devices = devices
@@ -523,11 +553,11 @@ class FleetService:
         if self._ha_cache is not None and now_m - self._ha_cache_at < 5:
             return self._ha_cache
         try:
-            solar = self._ha_value(self.settings.solar_sensor)
-            house = self._ha_value(self.settings.house_sensor)
-            battery = self._ha_value(self.settings.battery_sensor)
+            solar = self._ha_power(self.settings.solar_sensor)
+            house = self._ha_power(self.settings.house_sensor)
+            battery = self._ha_number(self.settings.battery_sensor)
             if self.settings.grid_export_sensor:
-                surplus = self._ha_value(self.settings.grid_export_sensor)
+                surplus = self._ha_power(self.settings.grid_export_sensor)
             elif solar is not None and house is not None:
                 surplus = solar - house
             else:
@@ -540,9 +570,7 @@ class FleetService:
         self._ha_cache_at = now_m
         return readings
 
-    def _ha_value(self, entity: str | None) -> float | None:
-        if not entity:
-            return None
+    def _ha_state(self, entity: str) -> dict:
         base = (self.settings.ha_base_url or "").rstrip("/")
         response = httpx.get(
             f"{base}/api/states/{entity}",
@@ -550,11 +578,25 @@ class FleetService:
             timeout=4,
         )
         response.raise_for_status()
-        state = response.json().get("state")
-        try:
-            return float(str(state).replace(",", ""))
-        except (TypeError, ValueError):
+        payload = response.json()
+        return payload if isinstance(payload, dict) else {}
+
+    def _ha_power(self, entity: str | None) -> float | None:
+        if not entity:
             return None
+        payload = self._ha_state(entity)
+        attributes = payload.get("attributes") if isinstance(payload.get("attributes"), dict) else {}
+        unit = attributes.get("unit_of_measurement")
+        value = power_to_watts(payload.get("state"), unit)
+        if value is None and plain_number(payload.get("state")) is not None:
+            logger.warning("Ignoring %s because its unit %s is not watts or kilowatts.", entity, unit or "unset")
+        return value
+
+    def _ha_number(self, entity: str | None) -> float | None:
+        if not entity:
+            return None
+        payload = self._ha_state(entity)
+        return plain_number(payload.get("state"))
 
     def _mark_demo_seen(self) -> None:
         now = utcnow()

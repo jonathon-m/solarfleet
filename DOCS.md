@@ -28,6 +28,8 @@ Set the Monero, Ravencoin, and Ergo wallet addresses, and the pool for each coin
 
 Open the Solfleet panel. Wallet balances are on the panel and as `sensor.solfleet_ravencoin_wallet`, `sensor.solfleet_ergo_wallet`, and `sensor.solfleet_monero_wallet`, plus `sensor.solfleet_<coin>_unpaid`. Ravencoin and Ergo are read from the chain. Monero's chain balance stays hidden. The address itself is not sent to Home Assistant.
 
-**Flash a PC** builds the Ubuntu seed and the provision payload on this machine and downloads a zip. The mining PC uses port 8741 on the Home Assistant host, for example `http://192.168.1.20:8741`. Ingress is only for the panel. The autoinstall seed erases the target disk. Read `FLASH_PLAN.md` in the zip before booting it. A PC that already has Ubuntu can run `payload/provision.sh` from that zip instead.
+**Flash a PC** asks for the machine name. Solfleet creates the SSH key and hostname, detects the address the PC should use, and downloads a zip. The private key is `id_ed25519` in that zip. The mining PC uses port 8741 on the Home Assistant host. Ingress is only for the panel. The autoinstall seed erases the target disk. Read `FLASH_PLAN.md` in the zip before booting it. A PC that already has Ubuntu can run `payload/provision.sh` from that zip instead. The PC reports its MAC on the first check-in, and Wake-on-LAN uses that address afterwards.
+
+Solar, house, and grid sensors may report kilowatts. Solfleet reads the entity's unit and converts kilowatts to watts before comparing them with the thresholds. A sensor with no unit is treated as watts. Battery state of charge stays a percentage.
 
 Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. Keep the mining PCs on that LAN. If an old router is reused as a switch, disable its DHCP server and connect the upstream network to a LAN port.

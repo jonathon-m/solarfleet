@@ -16,6 +16,7 @@ from solfleet.hardware import (
     detect_hardware,
     read_cpu_temperature,
     read_gpu_temperatures,
+    read_primary_mac,
 )
 from solfleet.miners import MinerSupervisor, argv_for
 from solfleet.models import Inventory, Verdict
@@ -263,11 +264,18 @@ class Controller:
                 "gpus": getattr(self, "_gpu_temps", []),
             },
             "nominal_watts": self.settings.nominal_watts,
-            "mac": self.settings.mac,
+            "mac": self._reported_mac(),
             "hardware": self._hardware_report(),
             "permission_allowed": self.verdict.allowed,
             "permission_reason": self.verdict.reason,
         }
+
+    def _reported_mac(self) -> str | None:
+        if self.settings.mac:
+            return self.settings.mac
+        if self.settings.simulate or self.settings.fixture:
+            return None
+        return read_primary_mac()
 
     def _hardware_report(self) -> dict | None:
         if self.inventory is None:

@@ -4,6 +4,7 @@ import argparse
 import io
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import zipfile
@@ -52,7 +53,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.0"',
+                'version = "0.2.1"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -84,6 +85,46 @@ def _snapshot_package(dest: Path) -> None:
 def _write(path: Path, text: str, mode: int) -> None:
     path.write_text(text, encoding="utf-8")
     path.chmod(mode)
+
+
+def advertise_url(port: int) -> str:
+    """Address a mining PC on the LAN can use to reach this orchestrator."""
+    ip = _default_ipv4()
+    if ip is None:
+        raise ValueError("This machine has no network address a mining PC can reach.")
+    return f"http://{ip}:{port}"
+
+
+def _default_ipv4() -> str | None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("192.0.2.1", 9))
+        ip = sock.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        sock.close()
+    if not ip or ip.startswith("127."):
+        return None
+    return ip
+
+
+def generate_ed25519_keypair(directory: Path, comment: str) -> str:
+    """Write id_ed25519 and return the public key line."""
+    private = directory / "id_ed25519"
+    try:
+        subprocess.run(
+            ["ssh-keygen", "-t", "ed25519", "-q", "-N", "", "-C", comment, "-f", str(private)],
+            check=True,
+            capture_output=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("Could not create an SSH key on this machine.") from exc
+    private.chmod(0o600)
+    public = private.with_name("id_ed25519.pub").read_text(encoding="utf-8").strip()
+    if SSH_PUBLIC_KEY.fullmatch(public) is None:
+        raise ValueError("The generated SSH key was not usable.")
+    return public
 
 
 def parse_authorized_keys(text: str) -> list[str]:
@@ -133,7 +174,12 @@ def build_plan(
         key_text += ssh_key.read_text(encoding="utf-8") + "\n"
     if ssh_public_key:
         key_text += ssh_public_key
-    keys = parse_authorized_keys(key_text) if key_text.strip() else []
+    generated_key = False
+    if key_text.strip():
+        keys = parse_authorized_keys(key_text)
+    else:
+        keys = [generate_ed25519_keypair(out, f"solfleet-{machine_id}")]
+        generated_key = True
 
     import secrets
 
@@ -230,11 +276,18 @@ def build_plan(
     ):
         _write(payload / name, _template(name), mode)
 
-    key_note = (
-        "An SSH public key is in user-data. Password login over SSH is off."
-        if keys
-        else "No SSH public key was supplied. SSH password login is off, so the first login is on the console with the password file. Add a key before you rely on remote access."
-    )
+    if generated_key:
+        key_note = (
+            "An SSH key for this PC is `id_ed25519` in this folder. "
+            "The matching public key is installed for the admin user. Password login over SSH is off."
+        )
+    elif keys:
+        key_note = "An SSH public key is in user-data. Password login over SSH is off."
+    else:
+        key_note = (
+            "No SSH public key was supplied. SSH password login is off, so the first login is on the console "
+            "with the password file. Add a key before you rely on remote access."
+        )
     plan = f"""# Flash plan: {hostname}
 
 This plan installs Ubuntu Server and the Solfleet controller on one mining PC.

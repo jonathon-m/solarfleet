@@ -61,7 +61,9 @@ Add this repository in the add-on store: Settings → Add-ons → Add-on store �
 
 The repository is private. A fine-grained personal access token with Contents: Read-only on this repository only is enough. Add `https://YOUR_GITHUB_USERNAME:YOUR_TOKEN@github.com/jonathon-m/solarfleet.git`. Home Assistant stores that token. A classic token with organisation access is broader than this needs. If the repository is made public, the plain URL is enough. Wallet addresses and the fleet token are not in the repository.
 
-Open the Solfleet panel and use **Flash a PC**. The download is the seed and the provision payload, including the fleet token. The address the mining PC should use is port 8741 on the Home Assistant host, such as `http://192.168.1.20:8741`. The same plan can still be written from a shell with `solfleet flash plan`.
+Open the Solfleet panel and use **Flash a PC**. Enter the machine name. The panel creates the SSH key and hostname, and points the PC at port 8741 on this Home Assistant host. The download includes the private key and the fleet token. The same plan can still be written from a shell with `solfleet flash plan`.
+
+Solar, house, and grid-export sensors that report kilowatts are converted to watts using the entity's unit. Thresholds stay in watts.
 
 `solfleet flash stage-addon --out ./dist/solfleet-addon` remains a way to copy a local add-on folder when the store cannot reach GitHub.
 

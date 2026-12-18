@@ -7,8 +7,10 @@ from fastapi.testclient import TestClient
 
 from solfleet.app import create_app
 from solfleet.config import OrchestratorSettings, utcnow
+from solfleet.flash import advertise_url
 from solfleet.ha_options import options_to_mapping, resolve_token
-from solfleet.service import FleetService
+from solfleet.hardware import read_primary_mac
+from solfleet.service import FleetService, power_to_watts
 
 
 def _settings(tmp_path, **overrides):
@@ -326,3 +328,109 @@ def test_flash_plan_downloads_a_zip_and_keeps_the_password_off_the_overview(tmp_
         )
         assert bad_key.status_code == 400
         assert "rig-garage" not in service.machines
+
+
+def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
+    app, service = _app(tmp_path)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/flash-plan",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-study"},
+        )
+        assert response.status_code == 200
+        address = response.headers["x-solfleet-orchestrator-url"]
+        assert address == advertise_url(8741)
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            private = archive.read("id_ed25519").decode()
+            plan = archive.read("FLASH_PLAN.md").decode()
+            user_data = archive.read("user-data").decode()
+            machine = archive.read("payload/machine.yaml").decode()
+        assert "OPENSSH PRIVATE KEY" in private
+        assert "OPENSSH PRIVATE KEY" not in plan
+        assert "ssh-ed25519" in user_data
+        assert "hostname: rig-study" in user_data
+        assert address in machine
+        overview = json.dumps(client.get("/api/overview").json())
+        assert "OPENSSH PRIVATE KEY" not in overview
+        assert private not in overview
+        assert service.machines["rig-study"].name == "rig-study"
+        assert service.machines["rig-study"].nominal_watts == 200
+        assert service.machines["rig-study"].mac is None
+
+
+def test_check_in_records_a_mac_without_replacing_one(tmp_path):
+    app, service = _app(tmp_path)
+    service.register("rig-new", name="New", origin="client")
+    service.register("rig-set", name="Set", mac="02:00:00:00:00:11", origin="client")
+    with TestClient(app) as client:
+        first = client.post(
+            "/api/v1/machines/rig-new/status",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-new", "mac": "02-00-00-00-00-22"},
+        )
+        second = client.post(
+            "/api/v1/machines/rig-set/status",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-set", "mac": "02:00:00:00:00:33"},
+        )
+        assert first.status_code == 200
+        assert second.status_code == 200
+    assert service.machines["rig-new"].mac == "02:00:00:00:00:22"
+    assert service.machines["rig-set"].mac == "02:00:00:00:00:11"
+
+
+def test_kilowatt_sensors_are_read_as_watts(tmp_path, monkeypatch):
+    states = {
+        "sensor.solar": {"state": "3.2", "attributes": {"unit_of_measurement": "kW"}},
+        "sensor.house": {"state": "700", "attributes": {"unit_of_measurement": "W"}},
+        "sensor.battery": {"state": "81", "attributes": {"unit_of_measurement": "%"}},
+        "sensor.grid": {"state": "-0.25", "attributes": {"unit_of_measurement": "kW"}},
+        "sensor.energy": {"state": "12", "attributes": {"unit_of_measurement": "kWh"}},
+    }
+
+    class Response:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, headers, timeout):
+        return Response(states[url.rsplit("/", 1)[-1]])
+
+    monkeypatch.setattr("solfleet.service.httpx.get", fake_get)
+    _app_unused, service = _app(
+        tmp_path,
+        ha_base_url="http://supervisor/core",
+        ha_token="ha-token",
+        solar_sensor="sensor.solar",
+        house_sensor="sensor.house",
+        battery_sensor="sensor.battery",
+        grid_export_sensor="sensor.grid",
+    )
+    readings = service._read_ha()
+    assert readings.solar_watts == 3200
+    assert readings.house_watts == 700
+    assert readings.battery_soc == 81
+    assert readings.surplus_watts == -250
+    assert power_to_watts("12", "kWh") is None
+
+
+def test_primary_mac_prefers_an_interface_that_is_up(tmp_path):
+    net = tmp_path / "net"
+    for name, mac, state in (
+        ("lo", "00:00:00:00:00:00", "unknown"),
+        ("docker0", "02:00:00:00:00:01", "up"),
+        ("eth0", "aa:bb:cc:dd:ee:ff", "up"),
+        ("wlan0", "11:22:33:44:55:66", "up"),
+    ):
+        iface = net / name
+        iface.mkdir(parents=True)
+        (iface / "address").write_text(mac + "\n", encoding="utf-8")
+        (iface / "operstate").write_text(state + "\n", encoding="utf-8")
+    (net / "wlan0" / "wireless").mkdir()
+    assert read_primary_mac(net) == "aa:bb:cc:dd:ee:ff"

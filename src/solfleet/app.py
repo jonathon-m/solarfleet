@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from solfleet.config import OrchestratorSettings
-from solfleet.flash import archive_directory, build_plan
+from solfleet.flash import advertise_url, archive_directory, build_plan
 from solfleet.service import FleetService
 from solfleet.wol import canonical_mac
 
@@ -58,7 +58,7 @@ class OverrideIn(BaseModel):
 class FlashPlanIn(BaseModel):
     machine_id: str
     hostname: str | None = None
-    orchestrator_url: str
+    orchestrator_url: str = ""
     admin_user: str = "admin"
     ssh_public_key: str = ""
     nominal_watts: float = 200
@@ -201,6 +201,12 @@ def create_app(
                 mac = canonical_mac(body.mac)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail="MAC address must look like 02:00:00:00:00:10.") from exc
+        orchestrator_url = body.orchestrator_url.strip()
+        if not orchestrator_url:
+            try:
+                orchestrator_url = advertise_url(settings.listen_port)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         def _build() -> bytes:
             with tempfile.TemporaryDirectory(prefix="solfleet-plan-") as tmp:
@@ -208,7 +214,7 @@ def create_app(
                 build_plan(
                     machine_id=body.machine_id,
                     hostname=hostname,
-                    orchestrator_url=body.orchestrator_url.strip(),
+                    orchestrator_url=orchestrator_url,
                     out=out,
                     ssh_key=None,
                     ssh_public_key=body.ssh_public_key,
@@ -237,7 +243,7 @@ def create_app(
                 fleet.register(body.machine_id, **fields)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
-        fleet.log(f"Flash plan for {hostname} is ready to download.")
+        fleet.log(f"Flash plan for {hostname} is ready. The PC will call {orchestrator_url}.")
         filename = f"solfleet-{body.machine_id}.zip"
         return Response(
             content=blob,
@@ -245,6 +251,7 @@ def create_app(
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',
                 "Cache-Control": "no-store",
+                "X-Solfleet-Orchestrator-Url": orchestrator_url,
             },
         )
 

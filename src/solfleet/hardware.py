@@ -12,6 +12,35 @@ class InventoryError(RuntimeError):
     pass
 
 
+def read_primary_mac(root: Path | None = None) -> str | None:
+    """MAC of the first physical interface that is up, otherwise any physical interface."""
+    net = root or Path("/sys/class/net")
+    if not net.is_dir():
+        return None
+    ranked: list[tuple[int, str]] = []
+    for iface in net.iterdir():
+        name = iface.name
+        if name == "lo" or name.startswith(("docker", "veth", "br-", "virbr", "hassio", "zt")):
+            continue
+        address = iface / "address"
+        if not address.is_file():
+            continue
+        mac = address.read_text(encoding="utf-8").strip().lower()
+        if not mac or mac == "00:00:00:00:00:00":
+            continue
+        oper = ""
+        operstate = iface / "operstate"
+        if operstate.is_file():
+            oper = operstate.read_text(encoding="utf-8").strip().lower()
+        wireless = (iface / "wireless").exists()
+        rank = 0 if oper == "up" and not wireless else 1 if oper == "up" else 2
+        ranked.append((rank, mac))
+    if not ranked:
+        return None
+    ranked.sort()
+    return ranked[0][1]
+
+
 def _run(argv: list[str], timeout: float = 8) -> str:
     try:
         completed = subprocess.run(
