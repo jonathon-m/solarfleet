@@ -7,6 +7,7 @@ import shutil
 import socket
 import stat
 import subprocess
+import tarfile
 import zipfile
 from importlib.resources import files
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 import yaml
 
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+INSTALL_ID = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 ADMIN_USER = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 URL_RE = re.compile(r"^https?://\S+$")
 SSH_PUBLIC_KEY = re.compile(
@@ -53,7 +55,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.1"',
+                'version = "0.2.2"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -142,6 +144,66 @@ def parse_authorized_keys(text: str) -> list[str]:
     return keys
 
 
+def _late_commands(install_url: str | None) -> list[str]:
+    if not install_url:
+        return ["bash -c 'mkdir -p /target/root && echo provision-from-payload > /target/root/SOLFLEET_NEXT.txt'"]
+    url = install_url if install_url.endswith("/") else install_url + "/"
+    payload = url + "payload.tar.gz"
+    return [
+        "bash -c '"
+        f"if command -v curl >/dev/null; then curl -fsSL {payload} -o /target/root/solfleet-seed.tar.gz; "
+        f"else wget -O /target/root/solfleet-seed.tar.gz {payload}; fi && "
+        "mkdir -p /target/root/solfleet-seed && "
+        "tar -xzf /target/root/solfleet-seed.tar.gz -C /target/root/solfleet-seed && "
+        "cp /target/root/solfleet-seed/solfleet-firstboot.service /target/etc/systemd/system/solfleet-firstboot.service && "
+        "mkdir -p /target/etc/systemd/system/multi-user.target.wants && "
+        "ln -sf /etc/systemd/system/solfleet-firstboot.service "
+        "/target/etc/systemd/system/multi-user.target.wants/solfleet-firstboot.service'"
+    ]
+
+
+def installs_dir(state_file: str) -> Path:
+    return Path(state_file).expanduser().resolve().parent / "installs"
+
+
+def kernel_command(install_url: str) -> str:
+    url = install_url if install_url.endswith("/") else install_url + "/"
+    return f"autoinstall ds=nocloud-net\\;s={url}"
+
+
+def publish_install(plan: Path, dest: Path) -> None:
+    """Store the files the Ubuntu installer fetches. The SSH private key is not included."""
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True, mode=0o700)
+    for name in ("user-data", "meta-data"):
+        target = dest / name
+        shutil.copy2(plan / name, target)
+        target.chmod(0o600)
+    archive = dest / "payload.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        payload = plan / "payload"
+        for path in sorted(payload.rglob("*")):
+            if not path.is_file():
+                continue
+            arcname = path.relative_to(payload).as_posix()
+            if not arcname or ".." in arcname.split("/"):
+                continue
+            tar.add(path, arcname=arcname)
+    archive.chmod(0o600)
+    dest.chmod(0o700)
+
+
+def install_file(state_file: str, install_id: str, name: str) -> Path | None:
+    if INSTALL_ID.fullmatch(install_id) is None or name not in {"user-data", "meta-data", "payload.tar.gz"}:
+        return None
+    directory = (installs_dir(state_file) / install_id).resolve()
+    path = (directory / name).resolve()
+    if path.parent != directory or not path.is_file():
+        return None
+    return path
+
+
 def build_plan(
     *,
     machine_id: str,
@@ -153,6 +215,7 @@ def build_plan(
     token: str | None,
     nominal_watts: float,
     ssh_public_key: str | None = None,
+    install_url: str | None = None,
 ) -> Path:
     if MACHINE_ID.fullmatch(machine_id) is None:
         raise ValueError("Machine id must be a short lowercase name.")
@@ -219,9 +282,7 @@ def build_plan(
                 "curl",
                 "ca-certificates",
             ],
-            "late-commands": [
-                "bash -c 'mkdir -p /target/root && echo provision-from-payload > /target/root/SOLFLEET_NEXT.txt'"
-            ],
+            "late-commands": _late_commands(install_url),
             "shutdown": "reboot",
         }
     }
@@ -272,6 +333,7 @@ def build_plan(
         ("solfleet-miners.service", 0o644),
         ("solfleet-install-miners", 0o755),
         ("solfleet-wol.service", 0o644),
+        ("solfleet-firstboot.service", 0o644),
         ("70-wol.rules", 0o644),
     ):
         _write(payload / name, _template(name), mode)
@@ -288,6 +350,35 @@ def build_plan(
             "No SSH public key was supplied. SSH password login is off, so the first login is on the console "
             "with the password file. Add a key before you rely on remote access."
         )
+    if install_url:
+        command = kernel_command(install_url)
+        install_steps = f"""### A. Boot the Ubuntu ISO and let it fetch this plan
+
+1. Download the Ubuntu Server 24.04 LTS ISO from ubuntu.com and check its published checksum.
+2. Boot that ISO. At the GNU GRUB menu, press `e`.
+3. Add this to the end of the `linux` line, before `---`:
+
+    {command}
+
+4. Press Ctrl-x or F10 to boot. The installer downloads its configuration from Solfleet and erases the target disk. On the next boot the PC downloads the controller and starts it.
+
+The address in that line is a secret. Anyone on the LAN who has it can read this PC's fleet token.
+
+### B. A machine that already has Ubuntu
+
+Copy this directory's `payload/` folder to the machine and run `sudo bash payload/provision.sh`."""
+    else:
+        install_steps = f"""### A. Install Ubuntu yourself, then provision
+
+1. Install Ubuntu Server 24.04 LTS. Hostname `{hostname}`, admin user `{admin_user}`.
+2. Copy this directory's `payload/` folder to the machine.
+3. Run `sudo bash payload/provision.sh`.
+
+### B. Unattended autoinstall from a local seed
+
+`user-data` and `meta-data` are a NoCloud seed. Attach them with your usual autoinstall method (a cidata volume or the installer's autoinstall kernel argument).
+
+The seed does not embed the controller. After the first boot, copy `payload/` onto the machine and run `sudo bash payload/provision.sh`."""
     plan = f"""# Flash plan: {hostname}
 
 This plan installs Ubuntu Server and the Solfleet controller on one mining PC.
@@ -321,22 +412,10 @@ Keep the mining PCs on the same LAN as Home Assistant so Wake-on-LAN broadcasts 
 
 Download the ISO from ubuntu.com and check its published checksum.
 
-Two ways to use the files in this directory:
-
-### A. Install Ubuntu yourself, then provision
-
-1. Install Ubuntu Server 24.04 LTS. Hostname `{hostname}`, admin user `{admin_user}`.
-2. Copy this directory's `payload/` folder to the machine.
-3. Run `sudo bash payload/provision.sh`.
+{install_steps}
 
 {key_note}
 The console password was written to `initial-admin-password.txt` and is not repeated here.
-
-### B. Unattended autoinstall
-
-`user-data` and `meta-data` are a NoCloud seed. Attach them with your usual autoinstall method (a cidata volume or the installer's autoinstall kernel argument). {key_note}
-
-The seed does not embed the controller. After the first boot, copy `payload/` onto the machine and run `sudo bash payload/provision.sh`.
 
 ## 4. Secrets
 

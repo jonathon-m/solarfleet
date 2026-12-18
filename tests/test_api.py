@@ -1,5 +1,6 @@
 import io
 import json
+import tarfile
 import zipfile
 from datetime import datetime, timedelta, timezone
 
@@ -357,6 +358,35 @@ def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
         assert service.machines["rig-study"].name == "rig-study"
         assert service.machines["rig-study"].nominal_watts == 200
         assert service.machines["rig-study"].mac is None
+        command = response.headers["x-solfleet-install-cmd"]
+        assert command.startswith("autoinstall ds=nocloud-net")
+        assert "nocloud-net" in plan
+        install_id = command.rstrip("/").rsplit("/", 1)[-1]
+        overview = client.get("/api/overview")
+        assert install_id not in overview.text
+        assert "OPENSSH PRIVATE KEY" not in overview.text
+        user_data_http = client.get(f"/install/{install_id}/user-data")
+        meta = client.get(f"/install/{install_id}/meta-data")
+        payload = client.get(f"/install/{install_id}/payload.tar.gz")
+        assert user_data_http.status_code == 200
+        assert meta.status_code == 200
+        assert payload.status_code == 200
+        assert "OPENSSH PRIVATE KEY" not in user_data_http.text
+        assert "fleet-token-unique" not in user_data_http.text
+        with tarfile.open(fileobj=io.BytesIO(payload.content), mode="r:gz") as archive:
+            assert "provision.sh" in archive.getnames()
+            assert "solfleet-firstboot.service" in archive.getnames()
+            assert "id_ed25519" not in archive.getnames()
+            served_secrets = archive.extractfile("secrets.yaml").read().decode()
+        assert "fleet-token-unique" in served_secrets
+        assert client.get("/install/not-a-real-install/user-data").status_code == 404
+        again = client.post(
+            "/api/flash-plan",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-again"},
+        )
+        assert again.status_code == 200
+        assert again.headers["x-solfleet-install-cmd"].startswith("autoinstall ds=nocloud-net")
 
 
 def test_check_in_records_a_mac_without_replacing_one(tmp_path):

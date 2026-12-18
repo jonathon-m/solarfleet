@@ -4,18 +4,19 @@ import asyncio
 import hmac
 import json
 import logging
+import secrets
 import tempfile
 from contextlib import asynccontextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from solfleet.config import OrchestratorSettings
-from solfleet.flash import advertise_url, archive_directory, build_plan
+from solfleet.flash import advertise_url, archive_directory, build_plan, install_file, kernel_command, publish_install, installs_dir
 from solfleet.service import FleetService
 from solfleet.wol import canonical_mac
 
@@ -208,6 +209,9 @@ def create_app(
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+        install_id = secrets.token_urlsafe(32)
+        install_url = orchestrator_url.rstrip("/") + f"/install/{install_id}/"
+
         def _build() -> bytes:
             with tempfile.TemporaryDirectory(prefix="solfleet-plan-") as tmp:
                 out = Path(tmp) / "plan"
@@ -221,7 +225,12 @@ def create_app(
                     admin_user=body.admin_user.strip() or "admin",
                     token=settings.token,
                     nominal_watts=float(body.nominal_watts),
+                    install_url=install_url,
                 )
+                root = installs_dir(settings.state_file)
+                root.mkdir(parents=True, exist_ok=True)
+                root.chmod(0o700)
+                publish_install(out, root / install_id)
                 return archive_directory(out)
 
         try:
@@ -252,8 +261,17 @@ def create_app(
                 "Content-Disposition": f'attachment; filename="{filename}"',
                 "Cache-Control": "no-store",
                 "X-Solfleet-Orchestrator-Url": orchestrator_url,
+                "X-Solfleet-Install-Cmd": kernel_command(install_url),
             },
         )
+
+    @app.get("/install/{install_id}/{name}")
+    async def install_asset(install_id: str, name: str):
+        path = install_file(settings.state_file, install_id, name)
+        if path is None:
+            raise HTTPException(status_code=404, detail="Unknown install.")
+        media = "application/gzip" if name.endswith(".gz") else "text/plain"
+        return FileResponse(path, media_type=media, headers={"Cache-Control": "no-store"})
 
     @app.post("/api/machines")
     async def add_machine(body: MachineIn, request: Request):

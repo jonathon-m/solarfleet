@@ -580,10 +580,16 @@ flashForm.addEventListener("submit", async (event) => {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
-    const address = response.headers.get("X-Solfleet-Orchestrator-Url") || "";
-    $("flash-note").textContent = address
-      ? "The archive is downloading. The PC will call " + address + ". Its SSH private key is id_ed25519, and the console password is in initial-admin-password.txt. Read FLASH_PLAN.md before you boot anything."
-      : "The archive is downloading. Read FLASH_PLAN.md before you boot anything.";
+    const command = response.headers.get("X-Solfleet-Install-Cmd") || "";
+    const kernel = $("flash-kernel");
+    if (command) {
+      kernel.hidden = false;
+      kernel.textContent = command;
+      $("flash-note").textContent = "Boot the Ubuntu Server ISO. At the GRUB menu, press e and add this to the linux line, then boot it. The installer downloads the rest. That address is a secret. The SSH private key is still in the downloaded archive as id_ed25519.";
+    } else {
+      kernel.hidden = true;
+      $("flash-note").textContent = "The archive is downloading. Read FLASH_PLAN.md before you boot anything.";
+    }
     await refresh();
   } catch (error) {
     setNotice(error.message);
