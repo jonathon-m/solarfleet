@@ -11,6 +11,10 @@ def normalize_mac(mac: str) -> bytes:
     return bytes(int(part, 16) for part in parts)
 
 
+def canonical_mac(mac: str) -> str:
+    return ":".join(f"{byte:02x}" for byte in normalize_mac(mac))
+
+
 def build_magic_packet(mac: str) -> bytes:
     address = normalize_mac(mac)
     return b"\xff" * 6 + address * 16

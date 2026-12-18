@@ -1,4 +1,5 @@
 import stat
+from pathlib import Path
 
 from solfleet.flash import build_plan, stage_addon
 
@@ -50,11 +51,24 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
     assert stat.S_IMODE((out / "payload" / "solfleet-install-miners").stat().st_mode) == 0o755
 
 
-def test_stage_addon_is_buildable(tmp_path):
-    root = tmp_path
-    # The test repo is the current project; stage from the real tree via cwd.
-    from pathlib import Path
+def test_repository_is_a_home_assistant_addon():
+    repo = Path(__file__).resolve().parents[1]
+    configs = [
+        path
+        for path in repo.rglob("config.yaml")
+        if not any(part in {".venv", "dist", "build"} for part in path.parts)
+    ]
+    assert configs == [repo / "config.yaml"]
+    text = (repo / "repository.yaml").read_text(encoding="utf-8")
+    assert "name:" in text
+    dockerfile = (repo / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY src" in dockerfile
+    assert (repo / "src" / "solfleet" / "cli.py").is_file()
+    assert (repo / "run.sh").is_file()
+    assert 'version: "0.2.0"' in (repo / "config.yaml").read_text(encoding="utf-8")
 
+
+def test_stage_addon_is_buildable(tmp_path):
     repo = Path(__file__).resolve().parents[1]
     out = tmp_path / "addon"
     stage_addon(repo, out)

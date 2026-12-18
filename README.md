@@ -26,7 +26,7 @@ In another shell, a live controller can report in. It uses a simulated miner and
 
 | Piece | Command | Where it runs |
 | --- | --- | --- |
-| Flash plan and provisioner | `solfleet flash plan` | Your laptop, then the new PC |
+| Flash plan and provisioner | Solfleet panel, or `solfleet flash plan` | Home Assistant, then the new PC |
 | Mining controller | `solfleet client` | Each Ubuntu miner, via systemd |
 | Orchestrator | `solfleet serve`, or the Home Assistant add-on | The machine that can see the solar sensors |
 
@@ -57,11 +57,13 @@ solfleet doctor --config /etc/solfleet/machine.yaml
 
 ### Home Assistant add-on
 
-```bash
-solfleet flash stage-addon --out ./dist/solfleet-addon
-```
+Add this repository in the add-on store: Settings → Add-ons → Add-on store → ⋮ → Repositories → `https://github.com/jonathon-m/solarfleet`. Install **Solfleet** from that list. Set the sensor entity ids, the Monero, Ravencoin, and Ergo wallets, and the fleet token. Leave the token blank to have one written to `/data/solfleet-token` on first start. A discovered PC receives only the wallets its CPU or GPUs can use, plus the pools and client options saved in the app.
 
-Copy `dist/solfleet-addon` to the Home Assistant host as a local add-on named `solfleet`. Install it from the add-on store. Set the sensor entity ids, the Monero, Ravencoin, and Ergo wallets, and the same fleet token the PCs use. Leave the token blank to have one written to `/data/solfleet-token` on first start. A discovered PC receives only the wallets its CPU or GPUs can use, plus the pools and client options saved in the app.
+The repository is private. A fine-grained personal access token with Contents: Read-only on this repository only is enough. Add `https://YOUR_GITHUB_USERNAME:YOUR_TOKEN@github.com/jonathon-m/solarfleet.git`. Home Assistant stores that token. A classic token with organisation access is broader than this needs. If the repository is made public, the plain URL is enough. Wallet addresses and the fleet token are not in the repository.
+
+Open the Solfleet panel and use **Flash a PC**. The download is the seed and the provision payload, including the fleet token. The address the mining PC should use is port 8741 on the Home Assistant host, such as `http://192.168.1.20:8741`. The same plan can still be written from a shell with `solfleet flash plan`.
+
+`solfleet flash stage-addon --out ./dist/solfleet-addon` remains a way to copy a local add-on folder when the store cannot reach GitHub.
 
 The panel reads balances for those wallets. Ravencoin and Ergo come from the public chain. Monero does not publish a balance for an address, so that card says the wallet is hidden and, when the pool is SupportXMR, MoneroOcean, or 2Miners, shows the unpaid pool amount separately. The same figures are published to Home Assistant as `sensor.solfleet_ravencoin_wallet`, `sensor.solfleet_ergo_wallet`, `sensor.solfleet_monero_wallet`, and a matching `_unpaid` sensor for each coin. The address itself is not sent.
 

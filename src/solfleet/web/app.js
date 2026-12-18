@@ -548,6 +548,58 @@ $("machines").addEventListener("click", async (event) => {
   }
 });
 
+const flashForm = $("flash-plan");
+const savedUrl = sessionStorage.getItem("solfleet-orchestrator-url");
+if (savedUrl) flashForm.orchestrator_url.value = savedUrl;
+else if (location.port === "8741") flashForm.orchestrator_url.value = location.origin;
+
+flashForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const body = {
+    machine_id: form.machine_id.value.trim(),
+    hostname: form.hostname.value.trim(),
+    orchestrator_url: form.orchestrator_url.value.trim(),
+    admin_user: form.admin_user.value.trim() || "admin",
+    nominal_watts: Number(form.nominal_watts.value),
+    priority: Number(form.priority.value),
+    mac: form.mac.value.trim(),
+    ssh_public_key: form.ssh_public_key.value.trim(),
+  };
+  const headers = { "Content-Type": "application/json" };
+  if (token()) headers.Authorization = "Bearer " + token();
+  try {
+    let response = await fetch("api/flash-plan", { method: "POST", headers, body: JSON.stringify(body) });
+    if (response.status === 401) {
+      const entered = window.prompt("Fleet token");
+      if (!entered) throw new Error("Token refused.");
+      sessionStorage.setItem(tokenKey, entered.trim());
+      headers.Authorization = "Bearer " + entered.trim();
+      response = await fetch("api/flash-plan", { method: "POST", headers, body: JSON.stringify(body) });
+    }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.detail || "Could not build the flash plan.");
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    const link = document.createElement("a");
+    const objectUrl = URL.createObjectURL(blob);
+    link.href = objectUrl;
+    link.download = match ? match[1] : "solfleet-flash.zip";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+    sessionStorage.setItem("solfleet-orchestrator-url", body.orchestrator_url);
+    $("flash-note").textContent = "The archive is downloading. Read FLASH_PLAN.md before you boot anything. The console password is in initial-admin-password.txt.";
+    await refresh();
+  } catch (error) {
+    setNotice(error.message);
+  }
+});
+
 $("add-machine").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;

@@ -1,16 +1,25 @@
 from __future__ import annotations
 
 import argparse
+import io
 import re
 import shutil
+import stat
 import subprocess
+import zipfile
 from importlib.resources import files
 from pathlib import Path
 
 import yaml
 
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+ADMIN_USER = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 URL_RE = re.compile(r"^https?://\S+$")
+SSH_PUBLIC_KEY = re.compile(
+    r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|"
+    r"sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) "
+    r"[A-Za-z0-9+/]+=*(?: .*)?$"
+)
 
 
 def _template(name: str) -> str:
@@ -43,7 +52,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.1.0"',
+                'version = "0.2.0"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -77,6 +86,21 @@ def _write(path: Path, text: str, mode: int) -> None:
     path.chmod(mode)
 
 
+def parse_authorized_keys(text: str) -> list[str]:
+    """Return SSH public keys, one per non-comment line."""
+    keys: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if len(stripped) > 2000 or SSH_PUBLIC_KEY.fullmatch(stripped) is None:
+            raise ValueError("SSH public key must be one ssh-ed25519, ssh-rsa, or ecdsa line.")
+        keys.append(stripped)
+    if len(keys) > 8:
+        raise ValueError("Provide at most 8 SSH public keys.")
+    return keys
+
+
 def build_plan(
     *,
     machine_id: str,
@@ -87,6 +111,7 @@ def build_plan(
     admin_user: str,
     token: str | None,
     nominal_watts: float,
+    ssh_public_key: str | None = None,
 ) -> Path:
     if MACHINE_ID.fullmatch(machine_id) is None:
         raise ValueError("Machine id must be a short lowercase name.")
@@ -94,17 +119,21 @@ def build_plan(
         raise ValueError("Hostname must be a short lowercase name.")
     if URL_RE.fullmatch(orchestrator_url) is None:
         raise ValueError("Orchestrator URL must be an http or https URL without spaces.")
+    if ADMIN_USER.fullmatch(admin_user) is None or admin_user in {"root", "ssmf"}:
+        raise ValueError("Admin user must be a short lowercase name other than root.")
+    if nominal_watts < 0 or nominal_watts > 20000:
+        raise ValueError("Nominal watts must be between 0 and 20000.")
     out.mkdir(parents=True, exist_ok=True)
     payload = out / "payload"
     payload.mkdir(exist_ok=True)
     _snapshot_package(payload / "app")
 
-    keys: list[str] = []
+    key_text = ""
     if ssh_key is not None:
-        for line in ssh_key.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if stripped and not stripped.startswith("#"):
-                keys.append(stripped)
+        key_text += ssh_key.read_text(encoding="utf-8") + "\n"
+    if ssh_public_key:
+        key_text += ssh_public_key
+    keys = parse_authorized_keys(key_text) if key_text.strip() else []
 
     import secrets
 
@@ -298,23 +327,40 @@ With the orchestrator withholding permission, the doctor and the journal should 
 
 ## 8. The next machine
 
-Generate another directory with a new `--machine-id`. The controller code is the same. Wallets stay in the Home Assistant app, not on each PC.
+In the Solfleet panel, open Flash a PC and use a new machine id. The same files can be written with `solfleet flash plan --machine-id`. The controller code is the same. Wallets stay in the Home Assistant app, not on each PC.
 """
     plan_path = out / "FLASH_PLAN.md"
     _write(plan_path, plan, 0o644)
     return plan_path
 
 
+def archive_directory(root: Path) -> bytes:
+    """Zip a plan directory. Entry names stay inside the archive."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(root.rglob("*")):
+            if not path.is_file():
+                continue
+            arcname = path.relative_to(root).as_posix()
+            if not arcname or arcname.startswith("/") or ".." in arcname.split("/"):
+                raise ValueError("Refusing to archive a path outside the plan.")
+            info = zipfile.ZipInfo(filename=arcname)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            mode = stat.S_IMODE(path.stat().st_mode)
+            info.external_attr = (stat.S_IFREG | mode) << 16
+            archive.writestr(info, path.read_bytes())
+    return buffer.getvalue()
+
+
 def stage_addon(root: Path, out: Path) -> Path:
-    addon = root / "addon"
-    if not (addon / "config.yaml").exists():
-        raise ValueError(f"No Home Assistant add-on at {addon}")
+    if not (root / "config.yaml").is_file() or not (root / "Dockerfile").is_file():
+        raise ValueError(f"No Home Assistant add-on at {root}")
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
     _snapshot_package(out)
-    for name in ("config.yaml", "Dockerfile", "run.sh", "README.md"):
-        source = addon / name
+    for name in ("config.yaml", "Dockerfile", "run.sh", "DOCS.md", "README.md", "repository.yaml"):
+        source = root / name
         if source.exists():
             shutil.copy2(source, out / name)
     (out / "run.sh").chmod(0o755)

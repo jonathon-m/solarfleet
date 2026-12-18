@@ -4,17 +4,20 @@ import asyncio
 import hmac
 import json
 import logging
+import tempfile
 from contextlib import asynccontextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from solfleet.config import OrchestratorSettings
+from solfleet.flash import archive_directory, build_plan
 from solfleet.service import FleetService
+from solfleet.wol import canonical_mac
 
 logger = logging.getLogger("solfleet.http")
 
@@ -50,6 +53,17 @@ class MachineIn(BaseModel):
 
 class OverrideIn(BaseModel):
     mode: str = Field(pattern="^(follow|allow|deny)$")
+
+
+class FlashPlanIn(BaseModel):
+    machine_id: str
+    hostname: str | None = None
+    orchestrator_url: str
+    admin_user: str = "admin"
+    ssh_public_key: str = ""
+    nominal_watts: float = 200
+    mac: str | None = None
+    priority: int = 0
 
 
 class ClientSetupIn(BaseModel):
@@ -172,6 +186,67 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return fleet.overview()
+
+    @app.post("/api/flash-plan")
+    async def flash_plan(body: FlashPlanIn, request: Request):
+        _require_token(request, settings)
+        if len(body.ssh_public_key) > 8000:
+            raise HTTPException(status_code=400, detail="SSH public key is too long.")
+        if body.priority < -1000 or body.priority > 1000:
+            raise HTTPException(status_code=400, detail="Priority must be between -1000 and 1000.")
+        hostname = (body.hostname or "").strip() or body.machine_id
+        mac = None
+        if body.mac and body.mac.strip():
+            try:
+                mac = canonical_mac(body.mac)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="MAC address must look like 02:00:00:00:00:10.") from exc
+
+        def _build() -> bytes:
+            with tempfile.TemporaryDirectory(prefix="solfleet-plan-") as tmp:
+                out = Path(tmp) / "plan"
+                build_plan(
+                    machine_id=body.machine_id,
+                    hostname=hostname,
+                    orchestrator_url=body.orchestrator_url.strip(),
+                    out=out,
+                    ssh_key=None,
+                    ssh_public_key=body.ssh_public_key,
+                    admin_user=body.admin_user.strip() or "admin",
+                    token=settings.token,
+                    nominal_watts=float(body.nominal_watts),
+                )
+                return archive_directory(out)
+
+        try:
+            blob = await asyncio.to_thread(_build)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        existing = fleet.machines.get(body.machine_id)
+        if existing is None or existing.origin != "demo":
+            fields: dict = {
+                "name": hostname,
+                "priority": body.priority,
+                "nominal_watts": float(body.nominal_watts),
+                "origin": "client",
+            }
+            if mac:
+                fields["mac"] = mac
+                fields["wake_on_permit"] = True
+            try:
+                fleet.register(body.machine_id, **fields)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        fleet.log(f"Flash plan for {hostname} is ready to download.")
+        filename = f"solfleet-{body.machine_id}.zip"
+        return Response(
+            content=blob,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.post("/api/machines")
     async def add_machine(body: MachineIn, request: Request):

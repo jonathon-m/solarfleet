@@ -1,5 +1,5 @@
 name: Solfleet
-version: "0.1.0"
+version: "0.2.0"
 slug: solfleet
 description: Permit a mining fleet only while the house has surplus solar power.
 arch:

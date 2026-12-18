@@ -1,3 +1,6 @@
+import io
+import json
+import zipfile
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
@@ -260,3 +263,66 @@ def test_addon_options_disable_zero_cap_and_persist_token(tmp_path):
     assert mapped["reserve_cores"] == 0
     assert mapped["client_poll_seconds"] == 20
     assert mapped["pools"]["ERG"] == "erg.2miners.com:8888"
+
+
+def test_flash_plan_downloads_a_zip_and_keeps_the_password_off_the_overview(tmp_path):
+    app, service = _app(tmp_path)
+    with TestClient(app) as client:
+        refused = client.post(
+            "/api/flash-plan",
+            json={"machine_id": "rig-study", "orchestrator_url": "http://192.168.1.20:8741"},
+        )
+        assert refused.status_code == 401
+        response = client.post(
+            "/api/flash-plan",
+            headers={
+                "Authorization": "Bearer fleet-token-unique",
+                "Sec-Fetch-Site": "same-origin",
+            },
+            json={
+                "machine_id": "rig-study",
+                "orchestrator_url": "http://192.168.1.20:8741",
+                "ssh_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey solfleet-test",
+                "nominal_watts": 180,
+                "mac": "02-00-00-00-00-10",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("application/zip")
+        assert "solfleet-rig-study.zip" in response.headers["content-disposition"]
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            plan = archive.read("FLASH_PLAN.md").decode()
+            secrets = archive.read("payload/secrets.yaml").decode()
+            user_data = archive.read("user-data").decode()
+            password_file = archive.read("initial-admin-password.txt").decode()
+        assert "fleet-token-unique" not in plan
+        assert "fleet-token-unique" in secrets
+        assert "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey" in user_data
+        assert "erases the target disk" in plan
+        secret_line = next(line for line in password_file.splitlines() if line.startswith("password:"))
+        password = secret_line.split(": ", 1)[1]
+        overview = client.get("/api/overview").json()
+        dumped = json.dumps(overview)
+        assert password not in dumped
+        assert "fleet-token-unique" not in dumped
+        machine = next(item for item in overview["machines"] if item["machine_id"] == "rig-study")
+        assert machine["mac"] == "02:00:00:00:00:10"
+        assert machine["nominal_watts"] == 180
+        assert service.machines["rig-study"].origin == "client"
+        blocked = client.post(
+            "/api/flash-plan",
+            headers={"Authorization": "Bearer fleet-token-unique", "Sec-Fetch-Site": "cross-site"},
+            json={"machine_id": "rig-loft", "orchestrator_url": "http://192.168.1.20:8741"},
+        )
+        assert blocked.status_code == 403
+        bad_key = client.post(
+            "/api/flash-plan",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={
+                "machine_id": "rig-garage",
+                "orchestrator_url": "http://192.168.1.20:8741",
+                "ssh_public_key": "not a key",
+            },
+        )
+        assert bad_key.status_code == 400
+        assert "rig-garage" not in service.machines

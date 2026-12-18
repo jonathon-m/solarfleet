@@ -170,12 +170,12 @@ button, input { font: inherit; color: inherit; }
   border-color: transparent;
 }
 form button, .bay button { border-radius: 10px; }
-button:focus-visible, input:focus-visible, summary:focus-visible {
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 2px solid var(--sun);
   outline-offset: 2px;
 }
 
-#policy, #client-setup, .add, #manual:not([hidden]) {
+#policy, #client-setup, #flash-plan, .add, #manual:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem 0.8rem;
@@ -189,6 +189,17 @@ input {
   padding: 0.45rem 0.55rem;
   min-width: 7rem;
 }
+textarea {
+  background: #140f0c;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.45rem 0.55rem;
+  width: min(36rem, 100%);
+  min-height: 4.5rem;
+  resize: vertical;
+}
+#flash-plan label.wide { flex-basis: 100%; }
+code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 0.92em; }
 .check { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; }
 .check input { min-width: 1rem; width: 1rem; }
 #client-setup input[type="password"],

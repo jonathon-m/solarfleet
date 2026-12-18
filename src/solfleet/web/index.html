@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=5">
+  <link rel="stylesheet" href="static/app.css?v=6">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
@@ -80,6 +80,23 @@
     </section>
 
     <details class="panel thresholds">
+      <summary>Flash a PC</summary>
+      <p class="fine">Builds the Ubuntu seed and the provision payload here. The download contains the fleet token and a one-time console password. The autoinstall seed erases the target disk. A PC that already has Ubuntu can run <code>payload/provision.sh</code> instead. Ubuntu itself is still the Server ISO from ubuntu.com.</p>
+      <form id="flash-plan">
+        <label>Machine id <input name="machine_id" required pattern="[a-z0-9][a-z0-9\-]{0,40}" placeholder="rig-study" autocomplete="off"></label>
+        <label>Hostname <input name="hostname" placeholder="Same as the id" autocomplete="off"></label>
+        <label>Address the PC uses <input name="orchestrator_url" required placeholder="http://192.168.1.20:8741" autocomplete="off"></label>
+        <label>Admin user <input name="admin_user" value="admin" required autocomplete="off"></label>
+        <label>Nominal watts <input name="nominal_watts" type="number" min="0" max="20000" value="200"></label>
+        <label>Priority <input name="priority" type="number" value="0"></label>
+        <label>MAC <input name="mac" placeholder="Optional, for wake" autocomplete="off"></label>
+        <label class="wide">SSH public key <textarea name="ssh_public_key" rows="3" placeholder="ssh-ed25519 AAAA..." spellcheck="false"></textarea></label>
+        <button type="submit">Download flash plan</button>
+      </form>
+      <p class="fine" id="flash-note"></p>
+    </details>
+
+    <details class="panel thresholds">
       <summary>Client setup</summary>
       <p class="fine">Wallets and these options are the fleet standard. A PC receives the wallets its hardware can use the next time it checks in.</p>
       <form id="client-setup">
@@ -125,7 +142,7 @@
     <section class="panel">
       <h2>Add a machine</h2>
       <form id="add-machine" class="add">
-        <label>Id <input name="machine_id" required pattern="[a-z0-9][a-z0-9-]{0,40}" placeholder="rig-study"></label>
+        <label>Id <input name="machine_id" required pattern="[a-z0-9][a-z0-9\-]{0,40}" placeholder="rig-study"></label>
         <label>Name <input name="name" placeholder="Study"></label>
         <label>MAC <input name="mac" placeholder="02:00:00:00:00:10"></label>
         <label>Watts <input name="nominal_watts" type="number" min="0" value="150"></label>
@@ -138,6 +155,6 @@
   <footer>
     <p>Electricity cost is not part of the workload choice. This page only decides whether surplus power may be used.</p>
   </footer>
-  <script src="static/app.js?v=5"></script>
+  <script src="static/app.js?v=6"></script>
 </body>
 </html>
