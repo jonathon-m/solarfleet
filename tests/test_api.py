@@ -450,6 +450,55 @@ def test_kilowatt_sensors_are_read_as_watts(tmp_path, monkeypatch):
     assert power_to_watts("12", "kWh") is None
 
 
+def test_ingress_panel_does_not_need_the_fleet_token(tmp_path):
+    app, service = _app(tmp_path)
+    service.register("rig-study", name="Study", origin="client")
+    headers = {"X-Ingress-Path": "/api/hassio_ingress/panel"}
+    with TestClient(app, client=("172.30.32.2", 40000)) as panel:
+        denied = panel.post("/api/machines/rig-study/override", json={"mode": "deny"})
+        assert denied.status_code == 401
+        held = panel.post("/api/machines/rig-study/override", headers=headers, json={"mode": "deny"})
+        assert held.status_code == 200
+        assert service.machines["rig-study"].override == "deny"
+        permission = panel.get("/api/v1/permission/rig-study", headers=headers)
+        assert permission.status_code == 401
+    with TestClient(app, client=("192.168.1.40", 40000)) as lan:
+        spoofed = lan.post("/api/machines/rig-study/override", headers=headers, json={"mode": "allow"})
+        assert spoofed.status_code == 401
+        assert service.machines["rig-study"].override == "deny"
+
+
+def test_removed_machine_stays_off_the_list(tmp_path):
+    app, service = _app(tmp_path)
+    service.register("rig-study", name="Study", origin="client")
+    headers = {"Authorization": "Bearer fleet-token-unique"}
+    with TestClient(app) as client:
+        removed = client.post("/api/machines/rig-study/remove", headers=headers)
+        assert removed.status_code == 200
+        assert all(item["machine_id"] != "rig-study" for item in removed.json()["machines"])
+        status = client.post(
+            "/api/v1/machines/rig-study/status",
+            headers=headers,
+            json={"machine_id": "rig-study", "name": "Study", "state": "idle"},
+        )
+        assert status.status_code == 400
+        permission = client.get("/api/v1/permission/rig-study", headers=headers)
+        assert permission.status_code == 200
+        assert permission.json()["allowed"] is False
+        overview = client.get("/api/overview").json()
+        assert all(item["machine_id"] != "rig-study" for item in overview["machines"])
+        again = client.post(
+            "/api/machines",
+            headers=headers,
+            json={"machine_id": "rig-study", "name": "Study"},
+        )
+        assert again.status_code == 200
+        assert any(item["machine_id"] == "rig-study" for item in again.json()["machines"])
+    reloaded = FleetService(_settings(tmp_path))
+    assert "rig-study" in reloaded.machines
+    assert "rig-study" not in reloaded.removed
+
+
 def test_primary_mac_prefers_an_interface_that_is_up(tmp_path):
     net = tmp_path / "net"
     for name, mac, state in (

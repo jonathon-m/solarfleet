@@ -110,6 +110,7 @@ class FleetService:
         self.catalog = load_catalog()
         self.policy = SurplusPolicy(self._policy_config())
         self.machines: dict[str, Machine] = {}
+        self.removed: set[str] = set()
         self.events: list[dict] = []
         self.samples: list[dict] = []
         self.readings = Readings(None, None, None, None, "unconfigured")
@@ -248,6 +249,7 @@ class FleetService:
         if machine is None:
             machine = Machine(machine_id=machine_id, name=fields.get("name") or machine_id)
             self.machines[machine_id] = machine
+            self.removed.discard(machine_id)
             self.log(f"Machine {machine.name} joined the fleet.")
         for key in ("name", "mac", "broadcast", "priority", "nominal_watts", "wake_on_permit", "origin"):
             if key in fields and fields[key] is not None:
@@ -256,6 +258,15 @@ class FleetService:
             machine.port = int(fields["port"])
         self._save()
         return machine
+
+    def remove(self, machine_id: str) -> None:
+        if MACHINE_ID.fullmatch(machine_id) is None:
+            raise ValueError("Machine id must be a short lowercase name.")
+        machine = self._require(machine_id)
+        del self.machines[machine_id]
+        self.removed.add(machine_id)
+        self._save()
+        self.log(f"{machine.name} was removed from the fleet.")
 
     def set_override(self, machine_id: str, mode: str) -> None:
         if mode not in {"follow", "allow", "deny"}:
@@ -287,6 +298,8 @@ class FleetService:
             raise ValueError("Status must be an object.")
         if payload.get("machine_id") not in (None, machine_id):
             raise ValueError("Status machine id does not match the URL.")
+        if machine_id in self.removed:
+            raise ValueError("This machine was removed from the fleet.")
         machine = self.machines.get(machine_id)
         if machine is None:
             machine = self.register(machine_id, name=str(payload.get("name") or machine_id), origin="client")
@@ -318,6 +331,8 @@ class FleetService:
     def permission_document(self, machine_id: str) -> dict:
         if MACHINE_ID.fullmatch(machine_id) is None:
             return self._document_body(machine_id, Eval(False, "Machine id is not valid.", False))
+        if machine_id in self.removed:
+            return self._document_body(machine_id, Eval(False, "This machine was removed from the fleet.", False))
         if machine_id not in self.machines:
             self.register(machine_id, origin="client")
         machine = self.machines[machine_id]
@@ -720,6 +735,8 @@ class FleetService:
             ),
         ]
         for machine_id, name, inventory, watts, priority, mac, wake, offline, temps in specs:
+            if machine_id in self.removed:
+                continue
             if machine_id in self.machines and self.machines[machine_id].origin != "demo":
                 continue
             selection = select_workloads(
@@ -787,6 +804,11 @@ class FleetService:
                 restore_profile(self.settings, profile)
             except ValueError:
                 self.log("Saved client setup was ignored because it was not usable.", "error")
+        removed = raw.get("removed")
+        if isinstance(removed, list):
+            self.removed = {
+                item for item in removed if isinstance(item, str) and MACHINE_ID.fullmatch(item)
+            }
         for row in raw.get("machines", []):
             if not isinstance(row, dict):
                 continue
@@ -805,6 +827,7 @@ class FleetService:
                 wake_on_permit=bool(row.get("wake_on_permit", True)),
                 origin=row.get("origin") if row.get("origin") in {"client", "demo"} else "client",
             )
+            self.removed.discard(machine_id)
 
     def _save(self) -> None:
         path = Path(self.settings.state_file)
@@ -828,7 +851,14 @@ class FleetService:
                 }
             )
         path.write_text(
-            json.dumps({"machines": rows, "client_profile": profile_from_settings(self.settings)}, indent=2),
+            json.dumps(
+                {
+                    "machines": rows,
+                    "removed": sorted(self.removed),
+                    "client_profile": profile_from_settings(self.settings),
+                },
+                indent=2,
+            ),
             encoding="utf-8",
         )
         path.chmod(0o600)

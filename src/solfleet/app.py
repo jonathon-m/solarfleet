@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import ipaddress
 import json
 import logging
 import secrets
+import socket
 import tempfile
 from contextlib import asynccontextmanager, suppress
 from importlib.resources import files
@@ -96,6 +98,45 @@ def _require_token(request: Request, settings: OrchestratorSettings) -> None:
         raise HTTPException(status_code=401, detail="Token refused.")
 
 
+def _host_addresses() -> set[str]:
+    found = {"127.0.0.1", "::1"}
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None):
+            found.add(info[4][0])
+    except OSError:
+        pass
+    return found
+
+
+def _from_ingress(request: Request) -> bool:
+    """Home Assistant ingress is already behind the user's HA login.
+
+    The header alone is not enough: port 8741 is on the LAN, so the TCP peer
+    must be the Supervisor network or this host.
+    """
+    path = request.headers.get("x-ingress-path", "")
+    if not path.startswith("/"):
+        return False
+    host = request.client.host if request.client else ""
+    if host in _host_addresses():
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if address.version == 6 and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+        if str(address) in _host_addresses():
+            return True
+    return address in ipaddress.ip_network("172.30.32.0/23")
+
+
+def _require_dashboard(request: Request, settings: OrchestratorSettings) -> None:
+    if _authorized(request, settings) or _from_ingress(request):
+        return
+    raise HTTPException(status_code=401, detail="Open the Solfleet panel from Home Assistant.")
+
+
 def create_app(
     settings: OrchestratorSettings,
     service: FleetService | None = None,
@@ -154,7 +195,7 @@ def create_app(
 
     @app.post("/api/scenario")
     async def scenario(body: ScenarioIn, request: Request):
-        _require_token(request, settings)
+        _require_dashboard(request, settings)
         try:
             fleet.set_scenario(
                 body.name,
@@ -171,7 +212,7 @@ def create_app(
 
     @app.post("/api/policy")
     async def policy(body: ThresholdIn, request: Request):
-        _require_token(request, settings)
+        _require_dashboard(request, settings)
         try:
             fleet.update_thresholds(body.model_dump(exclude_none=True))
         except ValueError as exc:
@@ -181,7 +222,7 @@ def create_app(
 
     @app.post("/api/client-setup")
     async def client_setup(body: ClientSetupIn, request: Request):
-        _require_token(request, settings)
+        _require_dashboard(request, settings)
         try:
             fleet.update_client_setup(body.model_dump(exclude_none=True))
         except ValueError as exc:
@@ -190,7 +231,7 @@ def create_app(
 
     @app.post("/api/flash-plan")
     async def flash_plan(body: FlashPlanIn, request: Request):
-        _require_token(request, settings)
+        _require_dashboard(request, settings)
         if len(body.ssh_public_key) > 8000:
             raise HTTPException(status_code=400, detail="SSH public key is too long.")
         if body.priority < -1000 or body.priority > 1000:
@@ -275,7 +316,7 @@ def create_app(
 
     @app.post("/api/machines")
     async def add_machine(body: MachineIn, request: Request):
-        _require_token(request, settings)
+        _require_dashboard(request, settings)
         try:
             fleet.register(
                 body.machine_id,
@@ -290,9 +331,21 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return fleet.overview()
 
+    @app.post("/api/machines/{machine_id}/remove")
+    async def remove_machine(machine_id: str, request: Request):
+        _require_dashboard(request, settings)
+        try:
+            fleet.remove(machine_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Unknown machine.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        fleet.tick()
+        return fleet.overview()
+
     @app.post("/api/machines/{machine_id}/override")
     async def override(machine_id: str, body: OverrideIn, request: Request):
-        _require_token(request, settings)
+        _require_dashboard(request, settings)
         try:
             fleet.set_override(machine_id, body.mode)
         except KeyError as exc:
@@ -302,7 +355,7 @@ def create_app(
 
     @app.post("/api/machines/{machine_id}/wake")
     async def wake(machine_id: str, request: Request):
-        _require_token(request, settings)
+        _require_dashboard(request, settings)
         try:
             fleet.wake(machine_id)
         except KeyError as exc:
@@ -314,7 +367,7 @@ def create_app(
 
     @app.post("/api/machines/{machine_id}/shutdown")
     async def shutdown(machine_id: str, request: Request):
-        _require_token(request, settings)
+        _require_dashboard(request, settings)
         try:
             fleet.request_shutdown(machine_id)
         except KeyError as exc:

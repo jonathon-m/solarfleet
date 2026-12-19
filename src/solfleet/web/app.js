@@ -61,12 +61,9 @@ async function api(path, body, retry) {
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (response.status === 401 && !retry) {
-    const entered = window.prompt("Fleet token");
-    if (entered) {
-      sessionStorage.setItem(tokenKey, entered.trim());
-      return api(path, body, true);
-    }
+  if (response.status === 401 && !retry && token()) {
+    sessionStorage.removeItem(tokenKey);
+    return api(path, body, true);
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -299,15 +296,15 @@ function renderMachine(machine) {
     ["deny", "Hold"],
     ["wake", "Wake"],
     ["shutdown", "Shut down"],
+    ["remove", "Remove"],
   ]) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.action = action;
     button.dataset.id = machine.machine_id;
     button.textContent = text;
-    if ((action === "wake" && !machine.mac) || (action === "follow" && machine.override === "follow" && !machine.shutdown_requested)) {
-      if (action === "wake" && !machine.mac) button.disabled = true;
-    }
+    if (action === "wake" && !machine.mac) button.disabled = true;
+    if (action === "remove") button.className = "danger";
     actions.append(button);
   }
   card.append(actions);
@@ -539,7 +536,11 @@ $("machines").addEventListener("click", async (event) => {
   const id = button.dataset.id;
   const action = button.dataset.action;
   try {
-    if (action === "wake") await api("api/machines/" + id + "/wake", {});
+    if (action === "remove") {
+      const name = button.closest(".bay")?.querySelector("h3")?.textContent || id;
+      if (!window.confirm("Remove " + name + " from the fleet?")) return;
+      await api("api/machines/" + id + "/remove", {});
+    } else if (action === "wake") await api("api/machines/" + id + "/wake", {});
     else if (action === "shutdown") await api("api/machines/" + id + "/shutdown", {});
     else await api("api/machines/" + id + "/override", { mode: action });
     await refresh();
@@ -557,14 +558,7 @@ flashForm.addEventListener("submit", async (event) => {
   const headers = { "Content-Type": "application/json" };
   if (token()) headers.Authorization = "Bearer " + token();
   try {
-    let response = await fetch("api/flash-plan", { method: "POST", headers, body: JSON.stringify(body) });
-    if (response.status === 401) {
-      const entered = window.prompt("Fleet token");
-      if (!entered) throw new Error("Token refused.");
-      sessionStorage.setItem(tokenKey, entered.trim());
-      headers.Authorization = "Bearer " + entered.trim();
-      response = await fetch("api/flash-plan", { method: "POST", headers, body: JSON.stringify(body) });
-    }
+    const response = await fetch("api/flash-plan", { method: "POST", headers, body: JSON.stringify(body) });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       throw new Error(payload.detail || "Could not build the flash plan.");
