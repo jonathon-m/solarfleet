@@ -50,7 +50,7 @@ def test_cpu_gpu_and_mixed_selection():
     cpu = select_workloads(shed(), catalog, installed_miners=miners)
     assert [item.device_class for item in cpu.chosen] == ["cpu"]
     assert cpu.chosen[0].algorithm == "randomx"
-    assert "Electricity price was not used." in cpu.summary
+    assert cpu.summary.startswith("Selected ")
 
     nvidia = select_workloads(garage(), catalog, installed_miners=miners)
     devices = {item.device_class for item in nvidia.chosen}

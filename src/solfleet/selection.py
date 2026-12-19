@@ -130,7 +130,7 @@ def select_workloads(
             )
             for item in chosen
         ]
-        summary = "Selected " + " and ".join(parts) + ". Electricity price was not used."
+        summary = "Selected " + " and ".join(parts) + "."
     return SelectionResult(chosen=chosen, notes=notes, summary=summary)
 
 
@@ -167,8 +167,7 @@ def _consider(
     score = reward_score(hashrate, spec.usd_per_unit_per_day)
     reason = (
         f"{label}: {hashrate:.2f} {spec.hashrate_unit} × "
-        f"${spec.usd_per_unit_per_day:.6g} = ${score:.4f}/day. "
-        "Electricity cost was not subtracted."
+        f"${spec.usd_per_unit_per_day:.6g} = ${score:.4f}/day."
     )
     if defaulted:
         reason = "Hashrate is a default for an unrecognized model. " + reason

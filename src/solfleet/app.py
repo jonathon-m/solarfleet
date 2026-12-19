@@ -26,6 +26,8 @@ from solfleet.flash import (
     kernel_command,
     publish_install,
     installs_dir,
+    store_plan_zip,
+    stored_plan_zip,
 )
 from solfleet.service import FleetService
 from solfleet.wol import canonical_mac
@@ -221,29 +223,39 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return fleet.overview()
 
-    @app.post("/api/flash-plan")
-    async def flash_plan(body: FlashPlanIn, request: Request):
-        _require_dashboard(request, settings)
+    def _flash_urls(body: FlashPlanIn) -> tuple[str, str, str]:
         if len(body.ssh_public_key) > 8000:
             raise HTTPException(status_code=400, detail="SSH public key is too long.")
         if body.priority < -1000 or body.priority > 1000:
             raise HTTPException(status_code=400, detail="Priority must be between -1000 and 1000.")
-        hostname = (body.hostname or "").strip() or body.machine_id
-        mac = None
-        if body.mac and body.mac.strip():
-            try:
-                mac = canonical_mac(body.mac)
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail="MAC address must look like 02:00:00:00:00:10.") from exc
         orchestrator_url = body.orchestrator_url.strip()
         if not orchestrator_url:
             try:
                 orchestrator_url = advertise_url(settings.listen_port)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+        install_url = orchestrator_url.rstrip("/") + f"/install/{body.machine_id}/"
+        return orchestrator_url, install_url, (body.hostname or "").strip() or body.machine_id
 
-        install_id = body.machine_id
-        install_url = orchestrator_url.rstrip("/") + f"/install/{install_id}/"
+    def _can_reuse(body: FlashPlanIn) -> bool:
+        return (
+            not body.orchestrator_url.strip()
+            and not body.ssh_public_key.strip()
+            and not (body.mac and body.mac.strip())
+            and not (body.hostname or "").strip()
+        )
+
+    async def _ensure_plan(body: FlashPlanIn) -> tuple[bytes, str, str]:
+        orchestrator_url, install_url, hostname = _flash_urls(body)
+        if body.mac and body.mac.strip():
+            try:
+                canonical_mac(body.mac)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="MAC address must look like 02:00:00:00:00:10.") from exc
+        stored = stored_plan_zip(settings.state_file, body.machine_id) if _can_reuse(body) else None
+        if stored is not None and install_file(settings.state_file, body.machine_id, "user-data") is not None:
+            fleet.allow_rejoin(body.machine_id)
+            return stored.read_bytes(), orchestrator_url, install_url
 
         def _build() -> bytes:
             with tempfile.TemporaryDirectory(prefix="solfleet-plan-") as tmp:
@@ -263,29 +275,34 @@ def create_app(
                 root = installs_dir(settings.state_file)
                 root.mkdir(parents=True, exist_ok=True)
                 root.chmod(0o700)
-                publish_install(out, root / install_id)
-                return archive_directory(out)
+                dest = root / body.machine_id
+                publish_install(out, dest)
+                blob = archive_directory(out)
+                store_plan_zip(dest, blob)
+                return blob
 
         try:
             blob = await asyncio.to_thread(_build)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        existing = fleet.machines.get(body.machine_id)
-        if existing is None or existing.origin != "demo":
-            fields: dict = {
-                "name": hostname,
-                "priority": body.priority,
-                "nominal_watts": float(body.nominal_watts),
-                "origin": "client",
-            }
-            if mac:
-                fields["mac"] = mac
-                fields["wake_on_permit"] = True
-            try:
-                fleet.register(body.machine_id, **fields)
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
-        fleet.log(f"Flash plan for {hostname} is ready. The PC will call {orchestrator_url}.")
+        fleet.allow_rejoin(body.machine_id)
+        fleet.log(f"Install files for {hostname} are ready. The PC joins the list when it first checks in.")
+        return blob, orchestrator_url, install_url
+
+    @app.post("/api/flash-prepare")
+    async def flash_prepare(body: FlashPlanIn, request: Request):
+        _require_dashboard(request, settings)
+        _blob, orchestrator_url, install_url = await _ensure_plan(body)
+        return {
+            "orchestrator_url": orchestrator_url,
+            "install_url": desktop_install_url(install_url),
+            "install_cmd": kernel_command(install_url),
+        }
+
+    @app.post("/api/flash-plan")
+    async def flash_plan(body: FlashPlanIn, request: Request):
+        _require_dashboard(request, settings)
+        blob, orchestrator_url, install_url = await _ensure_plan(body)
         filename = f"solfleet-{body.machine_id}.zip"
         return Response(
             content=blob,

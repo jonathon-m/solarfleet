@@ -307,10 +307,8 @@ def test_flash_plan_downloads_a_zip_and_keeps_the_password_off_the_overview(tmp_
         dumped = json.dumps(overview)
         assert password not in dumped
         assert "fleet-token-unique" not in dumped
-        machine = next(item for item in overview["machines"] if item["machine_id"] == "rig-study")
-        assert machine["mac"] == "02:00:00:00:00:10"
-        assert machine["nominal_watts"] == 180
-        assert service.machines["rig-study"].origin == "client"
+        assert all(item["machine_id"] != "rig-study" for item in overview["machines"])
+        assert "rig-study" not in service.machines
         blocked = client.post(
             "/api/flash-plan",
             headers={"Authorization": "Bearer fleet-token-unique", "Sec-Fetch-Site": "cross-site"},
@@ -354,9 +352,24 @@ def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
         overview = json.dumps(client.get("/api/overview").json())
         assert "OPENSSH PRIVATE KEY" not in overview
         assert private not in overview
-        assert service.machines["rig-study"].name == "rig-study"
-        assert service.machines["rig-study"].nominal_watts == 200
-        assert service.machines["rig-study"].mac is None
+        assert "rig-study" not in service.machines
+        prepared = client.post(
+            "/api/flash-prepare",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-study"},
+        )
+        assert prepared.status_code == 200
+        assert prepared.json()["install_url"].endswith("/install/rig-study/autoinstall.yaml")
+        assert "rig-study" not in service.machines
+        assert client.get("/install/rig-study/plan.zip").status_code == 404
+        again_zip = client.post(
+            "/api/flash-plan",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-study"},
+        )
+        assert again_zip.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(again_zip.content)) as archive:
+            assert archive.read("id_ed25519").decode() == private
         command = response.headers["x-solfleet-install-cmd"]
         desktop_url = response.headers["x-solfleet-install-url"]
         assert command.startswith("autoinstall ds=nocloud-net")
@@ -401,6 +414,14 @@ def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
         )
         assert again.status_code == 200
         assert again.headers["x-solfleet-install-cmd"].startswith("autoinstall ds=nocloud-net")
+        assert "rig-again" not in service.machines
+        checked = client.post(
+            "/api/v1/machines/rig-again/status",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-again", "name": "rig-again", "state": "idle"},
+        )
+        assert checked.status_code == 200
+        assert service.machines["rig-again"].name == "rig-again"
 
 
 def test_check_in_records_a_mac_without_replacing_one(tmp_path):

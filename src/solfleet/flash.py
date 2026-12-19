@@ -54,7 +54,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.6"',
+                'version = "0.2.7"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -197,6 +197,22 @@ def publish_install(plan: Path, dest: Path) -> None:
             tar.add(path, arcname=arcname)
     archive.chmod(0o600)
     dest.chmod(0o700)
+
+
+def stored_plan_zip(state_file: str, install_id: str) -> Path | None:
+    if MACHINE_ID.fullmatch(install_id) is None:
+        return None
+    directory = (installs_dir(state_file) / install_id).resolve()
+    path = (directory / "plan.zip").resolve()
+    if path.parent != directory or not path.is_file():
+        return None
+    return path
+
+
+def store_plan_zip(dest: Path, blob: bytes) -> None:
+    path = dest / "plan.zip"
+    path.write_bytes(blob)
+    path.chmod(0o600)
 
 
 def install_file(state_file: str, install_id: str, name: str) -> Path | None:

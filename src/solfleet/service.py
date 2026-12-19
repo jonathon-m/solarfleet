@@ -98,6 +98,14 @@ class FleetService:
         if settings.start_loop:
             threading.Thread(target=self._balance_loop, name="solfleet-balances", daemon=True).start()
 
+    def _advertise(self) -> str:
+        from solfleet.flash import advertise_url
+
+        try:
+            return advertise_url(self.settings.listen_port)
+        except ValueError:
+            return ""
+
     def log(self, message: str, level: str = "info") -> None:
         self.events.append({"t": iso(utcnow()), "level": level, "message": message})
         del self.events[:-200]
@@ -172,6 +180,14 @@ class FleetService:
             machine.port = int(fields["port"])
         self._save()
         return machine
+
+    def allow_rejoin(self, machine_id: str) -> None:
+        """Let a removed machine join again on its next check-in. Do not create the record yet."""
+        if MACHINE_ID.fullmatch(machine_id) is None:
+            raise ValueError("Machine id must be a short lowercase name.")
+        if machine_id in self.removed:
+            self.removed.discard(machine_id)
+            self._save()
 
     def remove(self, machine_id: str) -> None:
         if MACHINE_ID.fullmatch(machine_id) is None:
@@ -291,6 +307,7 @@ class FleetService:
                 },
             },
             "catalog": {"as_of": self.catalog.as_of, "note": self.catalog.note},
+            "orchestrator_url": self._advertise(),
             "client_setup": public_client_setup(self.settings),
             "balances": self._balances.snapshot(self.settings),
             "server_time": iso(utcnow()),

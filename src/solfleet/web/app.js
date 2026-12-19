@@ -189,7 +189,7 @@ function renderMachine(machine) {
   meta.textContent = [
     temps.cpu_c != null ? "CPU " + Math.round(temps.cpu_c) + "°C" : null,
     gpu ? "GPU " + gpu : null,
-    machine.nominal_watts ? Math.round(machine.nominal_watts) + " W reserved" : null,
+    machine.nominal_watts ? Math.round(machine.nominal_watts) + " W budget" : null,
     age(machine.last_seen_age_seconds),
   ].filter(Boolean).join("  ·  ");
 
@@ -266,8 +266,8 @@ function render(data) {
   pill.className = "pill " + (policy.allowed ? "on" : "off");
   pill.textContent = policy.allowed ? "Permitted" : "Off";
   $("reason").textContent = policy.reason;
-  $("fleet-power").textContent = "Permitted machines reserve " + watts(data.fleet.reserved_watts) + ".";
-  $("catalog-note").textContent = "Reward table " + data.catalog.as_of + ". " + data.catalog.note;
+  orchestratorUrl = data.orchestrator_url || "";
+  showFlashAddresses();
 
   const banner = $("banner");
   if (data.controls.demo) {
@@ -300,7 +300,7 @@ function render(data) {
   if (!data.machines.length) {
     const empty = document.createElement("p");
     empty.className = "hardware";
-    empty.textContent = "No miners have reported in. Provision a PC, or register one here.";
+    empty.textContent = "No miners have reported in.";
     bay.append(empty);
   } else {
     for (const machine of data.machines) bay.append(renderMachine(machine));
@@ -444,18 +444,79 @@ $("machines").addEventListener("click", async (event) => {
 });
 
 const flashForm = $("flash-plan");
+const machineIdPattern = /^[a-z0-9][a-z0-9-]{0,40}$/;
+let orchestratorUrl = "";
+let preparedId = "";
+let prepareTimer = 0;
+let prepareSeq = 0;
+
+function flashAddresses(machineId) {
+  const base = orchestratorUrl.replace(/\/$/, "");
+  return {
+    desktop: base + "/install/" + machineId + "/autoinstall.yaml",
+    kernel: "autoinstall ds=nocloud-net\\;s=" + base + "/install/" + machineId + "/",
+  };
+}
+
+function showFlashAddresses() {
+  const machineId = flashForm.machine_id.value.trim();
+  const kernel = $("flash-kernel");
+  const desktop = $("flash-desktop");
+  if (!machineIdPattern.test(machineId) || !orchestratorUrl) {
+    desktop.hidden = true;
+    kernel.hidden = true;
+    if (!machineId) $("flash-note").textContent = "";
+    return;
+  }
+  const urls = flashAddresses(machineId);
+  desktop.hidden = false;
+  desktop.textContent = urls.desktop;
+  kernel.hidden = false;
+  kernel.textContent = urls.kernel;
+  if (preparedId === machineId) {
+    $("flash-note").textContent = "Ubuntu Desktop: choose Automated installation and enter the first address. Ubuntu Server: at the GRUB menu, press e and add the second line to the linux line. The PC appears in the machine list when it first checks in.";
+  } else {
+    $("flash-note").textContent = "Preparing the installer files for this name.";
+  }
+}
+
+async function prepareFlash(machineId) {
+  const seq = ++prepareSeq;
+  try {
+    await api("api/flash-prepare", { machine_id: machineId });
+    if (seq !== prepareSeq) return;
+    preparedId = machineId;
+    showFlashAddresses();
+  } catch (error) {
+    if (seq !== prepareSeq) return;
+    preparedId = "";
+    setNotice(error.message);
+  }
+}
+
+flashForm.machine_id.addEventListener("input", () => {
+  const machineId = flashForm.machine_id.value.trim();
+  if (preparedId !== machineId) preparedId = "";
+  showFlashAddresses();
+  window.clearTimeout(prepareTimer);
+  if (!machineIdPattern.test(machineId)) return;
+  prepareTimer = window.setTimeout(() => prepareFlash(machineId), 350);
+});
 
 flashForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const form = event.currentTarget;
-  const body = { machine_id: form.machine_id.value.trim() };
+  const machineId = flashForm.machine_id.value.trim();
   const headers = { "Content-Type": "application/json" };
   if (token()) headers.Authorization = "Bearer " + token();
   try {
-    const response = await fetch("api/flash-plan", { method: "POST", headers, body: JSON.stringify(body) });
+    const response = await fetch("api/flash-plan", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ machine_id: machineId }),
+    });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.detail || "Could not build the flash plan.");
+      throw new Error(payload.detail || "Could not download the SSH key.");
     }
     const blob = await response.blob();
     const disposition = response.headers.get("Content-Disposition") || "";
@@ -468,41 +529,8 @@ flashForm.addEventListener("submit", async (event) => {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
-    const command = response.headers.get("X-Solfleet-Install-Cmd") || "";
-    const desktopUrl = response.headers.get("X-Solfleet-Install-Url") || "";
-    const kernel = $("flash-kernel");
-    const desktop = $("flash-desktop");
-    if (command && desktopUrl) {
-      desktop.hidden = false;
-      desktop.textContent = desktopUrl;
-      kernel.hidden = false;
-      kernel.textContent = command;
-      $("flash-note").textContent = "Ubuntu Desktop: choose Automated installation and enter the first address. Ubuntu Server: at the GRUB menu, press e and add the second line to the linux line. The installer downloads the rest and erases the target disk. The SSH private key is still in the downloaded archive as id_ed25519.";
-    } else {
-      desktop.hidden = true;
-      kernel.hidden = true;
-      $("flash-note").textContent = "The archive is downloading. Read FLASH_PLAN.md before you boot anything.";
-    }
-    await refresh();
-  } catch (error) {
-    setNotice(error.message);
-  }
-});
-
-$("add-machine").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  try {
-    await api("api/machines", {
-      machine_id: form.machine_id.value.trim(),
-      name: form.name.value.trim() || form.machine_id.value.trim(),
-      mac: form.mac.value.trim() || null,
-      nominal_watts: Number(form.nominal_watts.value),
-      priority: Number(form.priority.value),
-      wake_on_permit: true,
-    });
-    form.reset();
-    await refresh();
+    preparedId = machineId;
+    showFlashAddresses();
   } catch (error) {
     setNotice(error.message);
   }
