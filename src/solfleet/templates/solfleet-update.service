@@ -1,0 +1,13 @@
+[Unit]
+Description=Update the Solfleet controller from the orchestrator
+After=network-online.target
+Wants=network-online.target
+Before=solfleet-runtime.service solfleet-miner.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/solfleet-client-update
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

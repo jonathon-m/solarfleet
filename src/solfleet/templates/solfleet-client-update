@@ -1,0 +1,4 @@
+#!/bin/bash
+# Pull the current controller from the orchestrator and install it.
+set -euo pipefail
+exec /opt/solfleet/venv/bin/python -m solfleet.client_update "$@"

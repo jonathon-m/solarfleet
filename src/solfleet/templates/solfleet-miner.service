@@ -1,7 +1,7 @@
 [Unit]
 Description=Solfleet mining controller
-After=network-online.target solfleet-miners.service
-Wants=network-online.target solfleet-miners.service
+After=network-online.target solfleet-miners.service solfleet-runtime.service
+Wants=network-online.target solfleet-miners.service solfleet-runtime.service
 
 [Service]
 Type=simple

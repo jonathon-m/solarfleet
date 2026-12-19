@@ -1,0 +1,13 @@
+[Unit]
+Description=Install the Solfleet GPU runtime
+After=network-online.target
+Wants=network-online.target
+Before=solfleet-miner.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/solfleet-install-runtime
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -16,6 +16,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from solfleet import __version__
+from solfleet.client_update import build_update_bundle
 from solfleet.config import OrchestratorSettings
 from solfleet.flash import (
     DEFAULT_ADMIN_USER,
@@ -29,6 +31,7 @@ from solfleet.flash import (
     installs_dir,
     store_plan_zip,
     stored_admin_user,
+    stored_payload_version,
     stored_plan_zip,
 )
 from solfleet.service import FleetService
@@ -178,6 +181,16 @@ def create_app(
         await asyncio.to_thread(fleet.refresh_balances)
         return fleet.overview()
 
+    @app.get("/api/v1/client-update")
+    async def client_update(request: Request):
+        _require_token(request, settings)
+        blob = await asyncio.to_thread(build_update_bundle)
+        return Response(
+            content=blob,
+            media_type="application/gzip",
+            headers={"Cache-Control": "no-store"},
+        )
+
     @app.get("/api/v1/permission/{machine_id}")
     async def permission(machine_id: str, request: Request):
         _require_token(request, settings)
@@ -260,6 +273,7 @@ def create_app(
             stored is not None
             and install_file(settings.state_file, body.machine_id, "user-data") is not None
             and stored_admin_user(settings.state_file, body.machine_id) == wanted_user
+            and stored_payload_version(settings.state_file, body.machine_id) == __version__
         ):
             fleet.allow_rejoin(body.machine_id)
             return stored.read_bytes(), orchestrator_url, install_url

@@ -1,0 +1,124 @@
+"""Build and apply the controller update a mining PC pulls from the orchestrator."""
+
+from __future__ import annotations
+
+import io
+import os
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from importlib.resources import files
+from pathlib import Path
+
+from solfleet import __version__
+
+SCRIPTS = {
+    "solfleet-install-miners": 0o755,
+    "solfleet-install-runtime": 0o755,
+    "solfleet-client-update": 0o755,
+    "solfleet-wol": 0o755,
+    "solfleet-shutdown": 0o755,
+}
+UNITS = (
+    "solfleet-miner.service",
+    "solfleet-miners.service",
+    "solfleet-runtime.service",
+    "solfleet-update.service",
+    "solfleet-wol.service",
+)
+
+
+def build_update_bundle() -> bytes:
+    buffer = io.BytesIO()
+    package = Path(str(files("solfleet")))
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        version = tarfile.TarInfo("VERSION")
+        payload = (__version__ + "\n").encode()
+        version.size = len(payload)
+        tar.addfile(version, io.BytesIO(payload))
+        project = (
+            "[project]\n"
+            'name = "solfleet"\n'
+            f'version = "{__version__}"\n'
+            'requires-python = ">=3.11"\n'
+            "dependencies = [\n"
+            '  "fastapi>=0.115",\n'
+            '  "uvicorn>=0.32",\n'
+            '  "httpx>=0.27",\n'
+            '  "pyyaml>=6",\n'
+            "]\n"
+            "[build-system]\n"
+            'requires = ["setuptools>=68"]\n'
+            'build-backend = "setuptools.build_meta"\n'
+            "[tool.setuptools.packages.find]\n"
+            'where = ["src"]\n'
+        ).encode()
+        project_info = tarfile.TarInfo("pyproject.toml")
+        project_info.size = len(project)
+        tar.addfile(project_info, io.BytesIO(project))
+        for path in sorted(package.rglob("*")):
+            if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+                continue
+            tar.add(path, arcname="solfleet/" + path.relative_to(package).as_posix())
+    return buffer.getvalue()
+
+
+def apply_update_bundle(blob: bytes, *, root: Path = Path("/")) -> str:
+    with tempfile.TemporaryDirectory(prefix="solfleet-update-") as tmp:
+        extracted = Path(tmp)
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+            tar.extractall(extracted, filter="data")
+        version = (extracted / "VERSION").read_text(encoding="utf-8").strip()
+        source = extracted / "solfleet"
+        if not (source / "runtime_install.py").is_file():
+            raise RuntimeError("The controller update did not contain the GPU runtime installer.")
+        target = root / "opt/solfleet-src/src/solfleet"
+        if target.exists():
+            shutil.rmtree(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(source, target)
+        project = extracted / "pyproject.toml"
+        if project.is_file():
+            shutil.copy2(project, root / "opt/solfleet-src/pyproject.toml")
+        templates = source / "templates"
+        for name, mode in SCRIPTS.items():
+            _install(templates / name, root / "usr/local/sbin" / name, mode)
+        for name in UNITS:
+            _install(templates / name, root / "etc/systemd/system" / name, 0o644)
+        _install(templates / "provision.sh", root / "root/solfleet-seed/provision.sh", 0o755)
+    return version
+
+
+def _install(source: Path, dest: Path, mode: int) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, dest)
+    dest.chmod(mode)
+
+
+def main(argv: list[str] | None = None) -> int:
+    del argv
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        print("Update the controller as root.")
+        return 1
+    import yaml
+
+    machine = yaml.safe_load(Path("/etc/solfleet/machine.yaml").read_text(encoding="utf-8"))
+    secrets = yaml.safe_load(Path("/etc/solfleet/secrets/client.yaml").read_text(encoding="utf-8"))
+    url = str(machine["orchestrator_url"]).rstrip("/") + "/api/v1/client-update"
+    token = str(secrets["token"])
+    import urllib.request
+
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "User-Agent": "solfleet"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        blob = response.read(40_000_000)
+    version = apply_update_bundle(blob)
+    subprocess.run(["/opt/solfleet/venv/bin/pip", "install", "--upgrade", "/opt/solfleet-src"], check=True)
+    subprocess.run(["systemctl", "daemon-reload"], check=False)
+    subprocess.run(["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service"], check=False)
+    print(f"Controller updated to {version}.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

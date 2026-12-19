@@ -47,7 +47,10 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
     installer = (out / "payload" / "solfleet-install-miners").read_text(encoding="utf-8")
     miners = (out / "payload" / "solfleet-miners.service").read_text(encoding="utf-8")
     assert "/usr/local/sbin/solfleet-install-miners" in provision
+    assert "/usr/local/sbin/solfleet-install-runtime" in provision
     assert "solfleet.miner_install" in installer
+    runtime = (out / "payload" / "solfleet-install-runtime").read_text(encoding="utf-8")
+    assert "solfleet.runtime_install" in runtime
     assert "Before=solfleet-miner.service" in miners
     assert "checks their checksums" in plan
     assert stat.S_IMODE((out / "payload" / "solfleet-install-miners").stat().st_mode) == 0o755
@@ -86,7 +89,7 @@ def test_repository_is_a_home_assistant_addon():
     assert "COPY src" in dockerfile
     assert (repo / "src" / "solfleet" / "cli.py").is_file()
     assert (repo / "run.sh").is_file()
-    assert 'version: "0.2.8"' in (repo / "config.yaml").read_text(encoding="utf-8")
+    assert 'version: "0.2.9"' in (repo / "config.yaml").read_text(encoding="utf-8")
 
 
 def test_stage_addon_is_buildable(tmp_path):

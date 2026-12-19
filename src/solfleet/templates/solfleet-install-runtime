@@ -1,0 +1,4 @@
+#!/bin/bash
+# Install the NVIDIA or AMD runtime when a GPU is present and the runtime is not.
+set -euo pipefail
+exec /opt/solfleet/venv/bin/python -m solfleet.runtime_install "$@"

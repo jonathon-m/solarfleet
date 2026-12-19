@@ -1,0 +1,117 @@
+import io
+import tarfile
+
+from fastapi.testclient import TestClient
+
+from solfleet.app import create_app
+from solfleet.client_update import apply_update_bundle, build_update_bundle
+from solfleet.config import OrchestratorSettings
+from solfleet.runtime_install import (
+    amd_runtime_ok,
+    install_runtime,
+    newest_amd_version,
+    nvidia_runtime_ok,
+    nvidia_utils_package,
+    vendors_in_lspci,
+)
+from solfleet.service import FleetService
+
+
+LSPCI = """
+01:00.0 VGA compatible controller: NVIDIA Corporation AD104 [GeForce RTX 4070] (rev a1)
+02:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Navi 23 [Radeon RX 6600] (rev c7)
+"""
+
+
+def test_runtime_checks_match_the_tools_the_miner_needs():
+    assert vendors_in_lspci(LSPCI) == {"nvidia", "amd"}
+    assert nvidia_runtime_ok("0\n")
+    assert not nvidia_runtime_ok("")
+    assert amd_runtime_ok("", "GPU[0] : Card series: Navi 23\n")
+    assert amd_runtime_ok(
+        "Device Type: CL_DEVICE_TYPE_GPU\nDevice Vendor: Advanced Micro Devices, Inc.\n",
+        "",
+    )
+    assert not amd_runtime_ok("Device Type: CL_DEVICE_TYPE_CPU\nDevice Vendor: GenuineIntel\n", "")
+    assert nvidia_utils_package("nvidia-headless-no-dkms-595-server-open\n") == "nvidia-utils-595-server"
+    assert newest_amd_version("7.1/\n7.2.4/\n7.2.3/\n") == "7.2.4"
+
+
+def test_missing_nvidia_runtime_installs_the_driver_and_reboots_once(tmp_path):
+    calls = []
+
+    def run(argv):
+        calls.append(argv)
+        if argv[0] == "nvidia-smi":
+            return ""
+        if argv[0] == "dpkg-query":
+            return "nvidia-headless-no-dkms-595-server-open\n"
+        return ""
+
+    notes = install_runtime(
+        lspci="01:00.0 VGA compatible controller: NVIDIA Corporation AD104 [GeForce RTX 4070]\n",
+        run=run,
+        download=lambda url: b"",
+        stamp_path=tmp_path / "stamp.json",
+    )
+    assert ["ubuntu-drivers", "install", "--gpgpu"] in calls
+    assert ["apt-get", "install", "-y", "nvidia-utils-595-server"] in calls
+    assert ["systemctl", "reboot"] in calls
+    assert any("Rebooting once" in note for note in notes)
+
+    calls.clear()
+    install_runtime(
+        lspci="01:00.0 VGA compatible controller: NVIDIA Corporation AD104 [GeForce RTX 4070]\n",
+        run=run,
+        download=lambda url: b"",
+        stamp_path=tmp_path / "stamp.json",
+    )
+    assert ["systemctl", "reboot"] not in calls
+
+
+def test_ready_runtime_is_left_alone(tmp_path):
+    calls = []
+
+    def run(argv):
+        calls.append(argv)
+        if argv[0] == "nvidia-smi":
+            return "0\n"
+        return ""
+
+    notes = install_runtime(
+        lspci="01:00.0 VGA compatible controller: NVIDIA Corporation AD104 [GeForce RTX 4070]\n",
+        run=run,
+        download=lambda url: b"",
+        stamp_path=tmp_path / "stamp.json",
+        reboot=False,
+    )
+    assert notes == ["GPU runtime is ready."]
+    assert all(call[0] == "nvidia-smi" for call in calls)
+
+
+def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installer(tmp_path):
+    settings = OrchestratorSettings(
+        token="fleet-token-unique",
+        start_loop=False,
+        state_file=str(tmp_path / "state.json"),
+        wol_dry_run=True,
+    )
+    app = create_app(settings, FleetService(settings))
+    with TestClient(app) as client:
+        assert client.get("/api/v1/client-update").status_code == 401
+        response = client.get(
+            "/api/v1/client-update",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+        )
+    assert response.status_code == 200
+    with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
+        names = archive.getnames()
+    assert "solfleet/runtime_install.py" in names
+    assert "solfleet/templates/solfleet-install-runtime" in names
+    assert "secrets.yaml" not in names
+
+    root = tmp_path / "root"
+    version = apply_update_bundle(build_update_bundle(), root=root)
+    assert version == "0.2.9"
+    assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
+    assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()

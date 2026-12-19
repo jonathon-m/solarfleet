@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.8"',
+                'version = "0.2.9"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -314,6 +314,11 @@ def publish_install(plan: Path, dest: Path) -> None:
                 continue
             tar.add(path, arcname=arcname)
     archive.chmod(0o600)
+    from solfleet import __version__
+
+    version = dest / "payload-version"
+    version.write_text(__version__ + "\n", encoding="utf-8")
+    version.chmod(0o600)
     dest.chmod(0o700)
 
 
@@ -331,6 +336,16 @@ def store_plan_zip(dest: Path, blob: bytes) -> None:
     path = dest / "plan.zip"
     path.write_bytes(blob)
     path.chmod(0o600)
+
+
+def stored_payload_version(state_file: str, install_id: str) -> str | None:
+    if MACHINE_ID.fullmatch(install_id) is None:
+        return None
+    directory = (installs_dir(state_file) / install_id).resolve()
+    path = (directory / "payload-version").resolve()
+    if path.parent != directory or not path.is_file():
+        return None
+    return path.read_text(encoding="utf-8").strip() or None
 
 
 def stored_admin_user(state_file: str, install_id: str) -> str | None:
@@ -495,6 +510,10 @@ def build_plan(
         ("solfleet-miner.service", 0o644),
         ("solfleet-miners.service", 0o644),
         ("solfleet-install-miners", 0o755),
+        ("solfleet-install-runtime", 0o755),
+        ("solfleet-client-update", 0o755),
+        ("solfleet-runtime.service", 0o644),
+        ("solfleet-update.service", 0o644),
         ("solfleet-wol.service", 0o644),
         ("solfleet-firstboot.service", 0o644),
         ("70-wol.rules", 0o644),
@@ -614,8 +633,8 @@ The controller runs as `ssmf`, not as root. The only root command it may run is 
 - NVIDIA and AMD GPUs: lolMiner 1.98a at `/usr/local/bin/lolMiner`.
 - A later boot runs the same installer only when a binary is missing or does not match the pin.
 - These builds are for x86_64. Another architecture is reported and left without a miner.
-- NVIDIA machines also need the proprietary driver (`ubuntu-drivers install`, then reboot) so `nvidia-smi` works.
-- AMD machines need a driver stack that makes `rocm-smi` succeed. A GPU that shows up in `lspci` but has no runtime is reported and not used.
+- On first boot the PC installs the GPU runtime itself. NVIDIA gets the Ubuntu compute driver and `nvidia-smi`. AMD gets the OpenCL runtime. The PC reboots once if the new driver needs it.
+- A GPU that still has no runtime after that attempt is reported and not used.
 
 ## 6. Wake-on-LAN persistence
 
