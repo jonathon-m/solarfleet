@@ -348,6 +348,8 @@ def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
         assert "OPENSSH PRIVATE KEY" not in plan
         assert "ssh-ed25519" in user_data
         assert "hostname: rig-study" in user_data
+        assert "username: solfleet" in user_data
+        assert "username: admin" not in user_data
         assert address in machine
         overview = json.dumps(client.get("/api/overview").json())
         assert "OPENSSH PRIVATE KEY" not in overview
@@ -422,6 +424,18 @@ def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
         )
         assert checked.status_code == 200
         assert service.machines["rig-again"].name == "rig-again"
+        stale = tmp_path / "installs" / "rig-study" / "user-data"
+        current = stale.read_text(encoding="utf-8")
+        stale.write_text(current.replace("username: solfleet", "username: admin"), encoding="utf-8")
+        rebuilt = client.post(
+            "/api/flash-prepare",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-study"},
+        )
+        assert rebuilt.status_code == 200
+        refreshed = client.get("/install/rig-study/autoinstall.yaml")
+        assert "username: solfleet" in refreshed.text
+        assert "username: admin" not in refreshed.text
 
 
 def test_check_in_records_a_mac_without_replacing_one(tmp_path):

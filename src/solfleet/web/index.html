@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=12">
+  <link rel="stylesheet" href="static/app.css?v=14">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
@@ -46,12 +46,12 @@
       </div>
     </section>
 
-    <section aria-label="Wallet balances">
+    <section aria-label="Current hashrate">
       <div class="section-head">
-        <h2>Wallet balances</h2>
-        <p id="balance-note"></p>
+        <h2>Current hashrate</h2>
+        <p id="hashrate-note"></p>
       </div>
-      <div class="balances" id="balances"></div>
+      <div class="hashrates" id="hashrates"></div>
     </section>
 
     <section aria-label="Machines">
@@ -64,7 +64,7 @@
 
     <details class="panel thresholds">
       <summary>Flash a PC</summary>
-      <p class="fine">Name the PC. The install addresses appear as soon as the name is valid. Ubuntu Desktop uses the first address. Ubuntu Server uses the GRUB line. Download the archive only if you want the SSH key and the console password. The installer erases the target disk.</p>
+      <p class="fine">Name the PC. The install addresses appear as soon as the name is valid. Ubuntu Desktop uses the first address. Ubuntu Server uses the GRUB line. The console login is solfleet. Download the archive only if you want the SSH key and the console password. The installer erases the target disk.</p>
       <form id="flash-plan">
         <label>Machine id <input name="machine_id" required pattern="[a-z0-9][a-z0-9\-]{0,40}" placeholder="rig-study" autocomplete="off"></label>
         <button type="submit">Download SSH key</button>
@@ -113,6 +113,6 @@
 
   </main>
 
-  <script src="static/app.js?v=14"></script>
+  <script src="static/app.js?v=15"></script>
 </body>
 </html>

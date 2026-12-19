@@ -65,7 +65,7 @@ Open the Solfleet panel and use **Flash a PC**. Enter the machine name. The inst
 
 `solfleet flash stage-addon --out ./dist/solfleet-addon` remains a way to copy a local add-on folder when the store cannot reach GitHub.
 
-The panel reads balances for those wallets. Ravencoin and Ergo come from the public chain. Monero does not publish a balance for an address, so that card says the wallet is hidden and, when the pool is SupportXMR, MoneroOcean, or 2Miners, shows the unpaid pool amount separately. The same figures are published to Home Assistant as `sensor.solfleet_ravencoin_wallet`, `sensor.solfleet_ergo_wallet`, `sensor.solfleet_monero_wallet`, and a matching `_unpaid` sensor for each coin. The address itself is not sent.
+The panel shows the current hashrate of machines that are mining, grouped by coin. Wallet balances stay available in Home Assistant as `sensor.solfleet_ravencoin_wallet`, `sensor.solfleet_ergo_wallet`, `sensor.solfleet_monero_wallet`, and a matching `_unpaid` sensor for each coin. Ravencoin and Ergo balances come from the public chain. Monero does not publish a balance for an address. The address itself is not sent.
 
 Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. The panel is served on port 8741. Point `mining_allowed_sensor` at one entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. Any other state, including a missing sensor, keeps mining off.
 

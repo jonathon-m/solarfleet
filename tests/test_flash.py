@@ -15,7 +15,7 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
         orchestrator_url="http://192.168.1.20:8741",
         out=out,
         ssh_key=key,
-        admin_user="admin",
+        admin_user="solfleet",
         token=token,
         nominal_watts=180,
     )
@@ -30,6 +30,8 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
     assert "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey" in user_data
     assert "allow-pw: false" in user_data
     assert "rig-shed" in user_data
+    assert "username: solfleet" in user_data
+    assert "username: admin" not in user_data
     assert "password:" in password
     secret_line = next(line for line in password.splitlines() if line.startswith("password:"))
     plain = secret_line.split(": ", 1)[1]
@@ -51,6 +53,25 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
     assert stat.S_IMODE((out / "payload" / "solfleet-install-miners").stat().st_mode) == 0o755
 
 
+def test_flash_plan_rejects_the_reserved_admin_username(tmp_path):
+    out = tmp_path / "rig"
+    try:
+        build_plan(
+            machine_id="rig-shed",
+            hostname="rig-shed",
+            orchestrator_url="http://192.168.1.20:8741",
+            out=out,
+            ssh_key=None,
+            admin_user="admin",
+            token="token",
+            nominal_watts=180,
+        )
+    except ValueError as exc:
+        assert "admin" in str(exc)
+    else:
+        raise AssertionError("admin should be rejected")
+
+
 def test_repository_is_a_home_assistant_addon():
     repo = Path(__file__).resolve().parents[1]
     configs = [
@@ -65,7 +86,7 @@ def test_repository_is_a_home_assistant_addon():
     assert "COPY src" in dockerfile
     assert (repo / "src" / "solfleet" / "cli.py").is_file()
     assert (repo / "run.sh").is_file()
-    assert 'version: "0.2.7"' in (repo / "config.yaml").read_text(encoding="utf-8")
+    assert 'version: "0.2.8"' in (repo / "config.yaml").read_text(encoding="utf-8")
 
 
 def test_stage_addon_is_buildable(tmp_path):

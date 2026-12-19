@@ -11,14 +11,6 @@ function token() {
   return sessionStorage.getItem(tokenKey) || "";
 }
 
-function coins(amount, unit) {
-  if (amount == null || Number.isNaN(amount)) return "—";
-  const abs = Math.abs(amount);
-  const digits = abs === 0 ? 0 : abs >= 100 ? 2 : abs >= 1 ? 4 : 6;
-  const text = amount.toLocaleString("en-AU", { minimumFractionDigits: 0, maximumFractionDigits: digits });
-  return text + " " + unit;
-}
-
 function watts(value) {
   if (value == null || Number.isNaN(value)) return "—";
   const sign = value < 0 ? "−" : "";
@@ -108,38 +100,60 @@ function workloadList(items, empty) {
   return list;
 }
 
-function renderBalances(rows, serverTime) {
-  const root = $("balances");
+function renderHashrates(machines) {
+  const root = $("hashrates");
   root.replaceChildren();
-  const checked = rows.find((row) => row.checked_at);
-  $("balance-note").textContent = checked
-    ? "Checked " + sydney(checked.checked_at)
-    : "Not checked yet";
+  const totals = new Map();
+  let estimated = false;
+  let reported = false;
+  for (const machine of machines) {
+    if (machine.presence !== "mining") continue;
+    for (const item of machine.workloads || []) {
+      if (item.hashrate == null || Number.isNaN(item.hashrate)) continue;
+      const key = (item.coin || "") + "\n" + (item.unit || "");
+      const current = totals.get(key) || {
+        coin: item.coin_name || item.coin || "Unknown",
+        algorithm: item.algorithm || "",
+        unit: item.unit || "",
+        hashrate: 0,
+        machines: 0,
+      };
+      current.hashrate += Number(item.hashrate);
+      current.machines += 1;
+      totals.set(key, current);
+      if (item.source === "miner") reported = true;
+      else estimated = true;
+    }
+  }
+  const rows = [...totals.values()];
+  if (!rows.length) {
+    $("hashrate-note").textContent = "Nothing is mining.";
+    const empty = document.createElement("p");
+    empty.className = "hardware";
+    empty.textContent = "Hashrate appears here while a machine is mining.";
+    root.append(empty);
+    return;
+  }
+  $("hashrate-note").textContent = estimated && !reported
+    ? "Estimated until a miner reports its rate"
+    : estimated
+      ? "Includes estimates where a miner has not reported"
+      : "Reported by the miners";
   for (const row of rows) {
     const card = document.createElement("article");
-    card.className = "bay";
+    card.className = "bay mining";
     const title = document.createElement("h3");
-    title.textContent = row.coin_name;
+    title.textContent = row.coin;
     const figure = document.createElement("p");
-    figure.className = "balance-figure";
-    if (row.wallet_status === "ok") figure.textContent = coins(row.wallet_amount, row.unit);
-    else if (row.wallet_status === "private") figure.textContent = "Hidden";
-    else figure.textContent = "—";
-    const wallet = document.createElement("p");
-    wallet.className = "hardware";
-    wallet.textContent = row.wallet_detail || "";
-    const pool = document.createElement("p");
-    pool.className = "hardware";
-    if (row.pool_status === "ok") {
-      pool.textContent = "Unpaid at the pool: " + coins(row.pool_amount, row.unit);
-    } else if (row.pool_detail && row.pool_detail !== row.wallet_detail) {
-      pool.textContent = row.pool_detail;
-    }
-    card.append(title, figure, wallet);
-    if (pool.textContent) card.append(pool);
+    figure.className = "hashrate-figure";
+    figure.textContent = rate(row.hashrate, row.unit);
+    const detail = document.createElement("p");
+    detail.className = "hardware";
+    const count = row.machines === 1 ? "1 machine" : row.machines + " machines";
+    detail.textContent = [row.algorithm, count].filter(Boolean).join(" · ");
+    card.append(title, figure, detail);
     root.append(card);
   }
-  if (serverTime && !checked) $("balance-note").textContent = "Not checked yet";
 }
 
 function renderMachine(machine) {
@@ -283,7 +297,7 @@ function render(data) {
     button.setAttribute("aria-pressed", String(readings.mining_allowed === on));
   });
 
-  renderBalances(data.balances || [], data.server_time);
+  renderHashrates(data.machines || []);
 
   const counts = { mining: 0, idle: 0, offline: 0, error: 0, paused: 0 };
   for (const machine of data.machines) counts[machine.presence] = (counts[machine.presence] || 0) + 1;

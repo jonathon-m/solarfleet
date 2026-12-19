@@ -242,13 +242,13 @@ h2 {
   margin: 0.7rem 0 1rem;
 }
 
-.balances {
+.hashrates {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 0.8rem;
   margin: 0.7rem 0 1rem;
 }
-.balance-figure {
+.hashrate-figure {
   margin: 0.35rem 0 0.2rem;
   font-family: var(--serif);
   font-size: 1.8rem;
@@ -313,7 +313,8 @@ summary { cursor: pointer; color: var(--muted); }
 footer { padding: 0.4rem 0 2rem; color: var(--faint); font-size: 0.88rem; }
 
 @media (max-width: 800px) {
-  .power, .bays, .balances { grid-template-columns: 1fr; }
+  .section-head { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+  .power, .bays, .hashrates { grid-template-columns: 1fr; }
   #events li { grid-template-columns: 1fr; gap: 0.1rem; }
   .surplus-figure { font-size: 4.2rem; }
 }

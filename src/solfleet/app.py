@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from solfleet.config import OrchestratorSettings
 from solfleet.flash import (
+    DEFAULT_ADMIN_USER,
     advertise_url,
     archive_directory,
     build_plan,
@@ -27,6 +28,7 @@ from solfleet.flash import (
     publish_install,
     installs_dir,
     store_plan_zip,
+    stored_admin_user,
     stored_plan_zip,
 )
 from solfleet.service import FleetService
@@ -63,7 +65,7 @@ class FlashPlanIn(BaseModel):
     machine_id: str
     hostname: str | None = None
     orchestrator_url: str = ""
-    admin_user: str = "admin"
+    admin_user: str = DEFAULT_ADMIN_USER
     ssh_public_key: str = ""
     nominal_watts: float = 200
     mac: str | None = None
@@ -252,8 +254,13 @@ def create_app(
                 canonical_mac(body.mac)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail="MAC address must look like 02:00:00:00:00:10.") from exc
+        wanted_user = body.admin_user.strip() or DEFAULT_ADMIN_USER
         stored = stored_plan_zip(settings.state_file, body.machine_id) if _can_reuse(body) else None
-        if stored is not None and install_file(settings.state_file, body.machine_id, "user-data") is not None:
+        if (
+            stored is not None
+            and install_file(settings.state_file, body.machine_id, "user-data") is not None
+            and stored_admin_user(settings.state_file, body.machine_id) == wanted_user
+        ):
             fleet.allow_rejoin(body.machine_id)
             return stored.read_bytes(), orchestrator_url, install_url
 
@@ -267,7 +274,7 @@ def create_app(
                     out=out,
                     ssh_key=None,
                     ssh_public_key=body.ssh_public_key,
-                    admin_user=body.admin_user.strip() or "admin",
+                    admin_user=wanted_user,
                     token=settings.token,
                     nominal_watts=float(body.nominal_watts),
                     install_url=install_url,

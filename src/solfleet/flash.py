@@ -16,6 +16,124 @@ import yaml
 
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 ADMIN_USER = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+DEFAULT_ADMIN_USER = "solfleet"
+# Ubuntu's installer refuses these names. "admin" is reserved because Ubuntu
+# historically used an admin group for the first sudo user.
+RESERVED_USERS = frozenset(
+    {
+        "root",
+        "daemon",
+        "bin",
+        "sys",
+        "sync",
+        "games",
+        "man",
+        "lp",
+        "mail",
+        "news",
+        "uucp",
+        "proxy",
+        "www-data",
+        "backup",
+        "list",
+        "irc",
+        "gnats",
+        "nobody",
+        "adm",
+        "tty",
+        "disk",
+        "kmem",
+        "dialout",
+        "fax",
+        "voice",
+        "cdrom",
+        "floppy",
+        "tape",
+        "sudo",
+        "audio",
+        "dip",
+        "operator",
+        "src",
+        "shadow",
+        "utmp",
+        "video",
+        "sasl",
+        "plugdev",
+        "staff",
+        "users",
+        "nogroup",
+        "netplan",
+        "ftn",
+        "mysql",
+        "tac-plus",
+        "alias",
+        "qmail",
+        "qmaild",
+        "qmails",
+        "qmailr",
+        "qmailq",
+        "qmaill",
+        "qmailp",
+        "asterisk",
+        "vpopmail",
+        "vchkpw",
+        "slurm",
+        "hacluster",
+        "haclient",
+        "grsec-tpe",
+        "grsec-sock-all",
+        "grsec-sock-clt",
+        "grsec-sock-srv",
+        "grsec-proc",
+        "ceph",
+        "opensrf",
+        "libvirt-qemu",
+        "admin",
+        "debian-exim",
+        "bind",
+        "crontab",
+        "cupsys",
+        "dcc",
+        "dhcp",
+        "dictd",
+        "dnsmasq",
+        "dovecot",
+        "fetchmail",
+        "firebird",
+        "ftp",
+        "fuse",
+        "gdm",
+        "haldaemon",
+        "hplilp",
+        "identd",
+        "input",
+        "jwhois",
+        "klog",
+        "kvm",
+        "lpadmin",
+        "maas",
+        "messagebus",
+        "mythtv",
+        "netdev",
+        "powerdev",
+        "radvd",
+        "render",
+        "saned",
+        "sbuild",
+        "scanner",
+        "sgx",
+        "slocate",
+        "ssh",
+        "sshd",
+        "ssl-cert",
+        "sslwrap",
+        "statd",
+        "syslog",
+        "telnetd",
+        "tftpd",
+        "ssmf",
+    }
+)
 URL_RE = re.compile(r"^https?://\S+$")
 SSH_PUBLIC_KEY = re.compile(
     r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|"
@@ -54,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.7"',
+                'version = "0.2.8"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -215,6 +333,21 @@ def store_plan_zip(dest: Path, blob: bytes) -> None:
     path.chmod(0o600)
 
 
+def stored_admin_user(state_file: str, install_id: str) -> str | None:
+    path = install_file(state_file, install_id, "user-data")
+    if path is None:
+        return None
+    text = path.read_text(encoding="utf-8")
+    if text.startswith("#cloud-config"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+    try:
+        document = yaml.safe_load(text)
+        username = document["autoinstall"]["identity"]["username"]
+    except (yaml.YAMLError, TypeError, KeyError):
+        return None
+    return username if isinstance(username, str) else None
+
+
 def install_file(state_file: str, install_id: str, name: str) -> Path | None:
     if MACHINE_ID.fullmatch(install_id) is None or name not in {
         "user-data",
@@ -251,8 +384,10 @@ def build_plan(
         raise ValueError("Hostname must be a short lowercase name.")
     if URL_RE.fullmatch(orchestrator_url) is None:
         raise ValueError("Orchestrator URL must be an http or https URL without spaces.")
-    if ADMIN_USER.fullmatch(admin_user) is None or admin_user in {"root", "ssmf"}:
-        raise ValueError("Admin user must be a short lowercase name other than root.")
+    if ADMIN_USER.fullmatch(admin_user) is None:
+        raise ValueError("Admin user must be a short lowercase name.")
+    if admin_user in RESERVED_USERS:
+        raise ValueError(f"Ubuntu reserves the username {admin_user}. Use another name.")
     if nominal_watts < 0 or nominal_watts > 20000:
         raise ValueError("Nominal watts must be between 0 and 20000.")
     out.mkdir(parents=True, exist_ok=True)
@@ -278,7 +413,7 @@ def build_plan(
     password_path = out / "initial-admin-password.txt"
     _write(
         password_path,
-        "Console password for the Ubuntu admin user on this machine.\n"
+        "Console password for the Ubuntu login user on this machine.\n"
         "SSH password login is disabled. Change this password after the first login.\n"
         f"username: {admin_user}\n"
         f"password: {password}\n",
@@ -369,7 +504,7 @@ def build_plan(
     if generated_key:
         key_note = (
             "An SSH key for this PC is `id_ed25519` in this folder. "
-            "The matching public key is installed for the admin user. Password login over SSH is off."
+            "The matching public key is installed for the login user. Password login over SSH is off."
         )
     elif keys:
         key_note = "An SSH public key is in user-data. Password login over SSH is off."
@@ -414,7 +549,7 @@ Copy this directory's `payload/` folder to the machine and run `sudo bash payloa
     else:
         install_steps = f"""### A. Install Ubuntu yourself, then provision
 
-1. Install Ubuntu Server 24.04 LTS. Hostname `{hostname}`, admin user `{admin_user}`.
+1. Install Ubuntu Server 24.04 LTS. Hostname `{hostname}`, login user `{admin_user}`.
 2. Copy this directory's `payload/` folder to the machine.
 3. Run `sudo bash payload/provision.sh`.
 
@@ -552,7 +687,7 @@ def main(argv: list[str] | None = None) -> int:
     plan.add_argument("--orchestrator-url", required=True)
     plan.add_argument("--out", required=True)
     plan.add_argument("--ssh-key")
-    plan.add_argument("--admin-user", default="admin")
+    plan.add_argument("--admin-user", default=DEFAULT_ADMIN_USER)
     plan.add_argument("--token")
     plan.add_argument("--nominal-watts", type=float, default=200)
     stage = sub.add_parser("stage-addon", help="Write a self-contained Home Assistant add-on directory")
