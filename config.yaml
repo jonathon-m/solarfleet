@@ -1,5 +1,5 @@
 name: Solfleet
-version: "0.2.5"
+version: "0.2.6"
 slug: solfleet
 description: Permit a mining fleet only while a Home Assistant sensor says mining is allowed.
 arch:

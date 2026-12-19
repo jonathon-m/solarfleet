@@ -17,7 +17,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from solfleet.config import OrchestratorSettings
-from solfleet.flash import advertise_url, archive_directory, build_plan, install_file, kernel_command, publish_install, installs_dir
+from solfleet.flash import (
+    advertise_url,
+    archive_directory,
+    build_plan,
+    desktop_install_url,
+    install_file,
+    kernel_command,
+    publish_install,
+    installs_dir,
+)
 from solfleet.service import FleetService
 from solfleet.wol import canonical_mac
 
@@ -286,16 +295,32 @@ def create_app(
                 "Cache-Control": "no-store",
                 "X-Solfleet-Orchestrator-Url": orchestrator_url,
                 "X-Solfleet-Install-Cmd": kernel_command(install_url),
+                "X-Solfleet-Install-Url": desktop_install_url(install_url),
             },
         )
 
-    @app.get("/install/{install_id}/{name}")
-    async def install_asset(install_id: str, name: str):
+    def _install_response(install_id: str, name: str):
         path = install_file(settings.state_file, install_id, name)
         if path is None:
             raise HTTPException(status_code=404, detail="Unknown install.")
-        media = "application/gzip" if name.endswith(".gz") else "text/plain"
+        if name.endswith(".gz"):
+            media = "application/gzip"
+        elif name in {"user-data", "autoinstall.yaml"}:
+            media = "text/yaml"
+        else:
+            media = "text/plain"
         return FileResponse(path, media_type=media, headers={"Cache-Control": "no-store"})
+
+    @app.get("/install/{install_id}")
+    @app.get("/install/{install_id}/")
+    async def install_document(install_id: str):
+        # The desktop installer fetches the URL as a file. A directory URL used to
+        # return JSON 404, which that installer then treated as the autoinstall file.
+        return _install_response(install_id, "autoinstall.yaml")
+
+    @app.get("/install/{install_id}/{name}")
+    async def install_asset(install_id: str, name: str):
+        return _install_response(install_id, name)
 
     @app.post("/api/machines")
     async def add_machine(body: MachineIn, request: Request):

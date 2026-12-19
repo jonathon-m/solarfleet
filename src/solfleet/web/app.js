@@ -469,12 +469,17 @@ flashForm.addEventListener("submit", async (event) => {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
     const command = response.headers.get("X-Solfleet-Install-Cmd") || "";
+    const desktopUrl = response.headers.get("X-Solfleet-Install-Url") || "";
     const kernel = $("flash-kernel");
-    if (command) {
+    const desktop = $("flash-desktop");
+    if (command && desktopUrl) {
+      desktop.hidden = false;
+      desktop.textContent = desktopUrl;
       kernel.hidden = false;
       kernel.textContent = command;
-      $("flash-note").textContent = "Boot the Ubuntu Server ISO. At the GRUB menu, press e and add this to the linux line, then boot it. The installer downloads the rest. The address ends with this PC's name. The SSH private key is still in the downloaded archive as id_ed25519.";
+      $("flash-note").textContent = "Ubuntu Desktop: choose Automated installation and enter the first address. Ubuntu Server: at the GRUB menu, press e and add the second line to the linux line. The installer downloads the rest and erases the target disk. The SSH private key is still in the downloaded archive as id_ed25519.";
     } else {
+      desktop.hidden = true;
       kernel.hidden = true;
       $("flash-note").textContent = "The archive is downloading. Read FLASH_PLAN.md before you boot anything.";
     }

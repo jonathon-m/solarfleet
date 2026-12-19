@@ -358,20 +358,35 @@ def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
         assert service.machines["rig-study"].nominal_watts == 200
         assert service.machines["rig-study"].mac is None
         command = response.headers["x-solfleet-install-cmd"]
+        desktop_url = response.headers["x-solfleet-install-url"]
         assert command.startswith("autoinstall ds=nocloud-net")
         assert "nocloud-net" in plan
         assert command.rstrip("/").endswith("/install/rig-study")
+        assert desktop_url.endswith("/install/rig-study/autoinstall.yaml")
+        assert desktop_url in plan
         install_id = "rig-study"
         overview = client.get("/api/overview")
         assert "OPENSSH PRIVATE KEY" not in overview.text
         user_data_http = client.get(f"/install/{install_id}/user-data")
+        desktop_file = client.get(f"/install/{install_id}/autoinstall.yaml")
+        directory = client.get(f"/install/{install_id}/")
+        bare = client.get(f"/install/{install_id}")
         meta = client.get(f"/install/{install_id}/meta-data")
         payload = client.get(f"/install/{install_id}/payload.tar.gz")
         assert user_data_http.status_code == 200
+        assert desktop_file.status_code == 200
+        assert directory.status_code == 200
+        assert bare.status_code == 200
+        assert desktop_file.text == user_data_http.text
+        assert directory.text == user_data_http.text
+        assert bare.text == user_data_http.text
+        assert "version: 1" in desktop_file.text
         assert meta.status_code == 200
         assert payload.status_code == 200
         assert "OPENSSH PRIVATE KEY" not in user_data_http.text
         assert "fleet-token-unique" not in user_data_http.text
+        assert client.get("/install/not-a-real-install/").status_code == 404
+        assert client.get("/install/not-a-real-install/autoinstall.yaml").status_code == 404
         with tarfile.open(fileobj=io.BytesIO(payload.content), mode="r:gz") as archive:
             assert "provision.sh" in archive.getnames()
             assert "solfleet-firstboot.service" in archive.getnames()

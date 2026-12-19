@@ -54,7 +54,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.5"',
+                'version = "0.2.6"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -170,6 +170,12 @@ def kernel_command(install_url: str) -> str:
     return f"autoinstall ds=nocloud-net\\;s={url}"
 
 
+def desktop_install_url(install_url: str) -> str:
+    """URL the Ubuntu Desktop installer can fetch. It expects the YAML file itself."""
+    url = install_url if install_url.endswith("/") else install_url + "/"
+    return url + "autoinstall.yaml"
+
+
 def publish_install(plan: Path, dest: Path) -> None:
     """Store the files the Ubuntu installer fetches. The SSH private key is not included."""
     if dest.exists():
@@ -194,10 +200,17 @@ def publish_install(plan: Path, dest: Path) -> None:
 
 
 def install_file(state_file: str, install_id: str, name: str) -> Path | None:
-    if MACHINE_ID.fullmatch(install_id) is None or name not in {"user-data", "meta-data", "payload.tar.gz"}:
+    if MACHINE_ID.fullmatch(install_id) is None or name not in {
+        "user-data",
+        "meta-data",
+        "payload.tar.gz",
+        "autoinstall.yaml",
+    }:
         return None
+    # Desktop autoinstall downloads one YAML file. It is the same cloud-config as user-data.
+    stored = "user-data" if name == "autoinstall.yaml" else name
     directory = (installs_dir(state_file) / install_id).resolve()
-    path = (directory / name).resolve()
+    path = (directory / stored).resolve()
     if path.parent != directory or not path.is_file():
         return None
     return path
@@ -351,7 +364,23 @@ def build_plan(
         )
     if install_url:
         command = kernel_command(install_url)
+        desktop_url = desktop_install_url(install_url)
         install_steps = f"""### A. Boot the Ubuntu ISO and let it fetch this plan
+
+Ubuntu Desktop and Ubuntu Server fetch the plan in different ways. Both erase the target disk.
+
+#### Ubuntu Desktop
+
+1. Download the Ubuntu Desktop 24.04 LTS ISO from ubuntu.com and check its published checksum.
+2. Boot that ISO and start the installer.
+3. On the installation type screen, choose Automated installation.
+4. Enter this address and import it:
+
+    {desktop_url}
+
+The desktop installer downloads that YAML file. The address that ends with this PC's name also returns the same file.
+
+#### Ubuntu Server
 
 1. Download the Ubuntu Server 24.04 LTS ISO from ubuntu.com and check its published checksum.
 2. Boot that ISO. At the GNU GRUB menu, press `e`.
@@ -359,9 +388,9 @@ def build_plan(
 
     {command}
 
-4. Press Ctrl-x or F10 to boot. The installer downloads its configuration from Solfleet and erases the target disk. On the next boot the PC downloads the controller and starts it.
+4. Press Ctrl-x or F10 to boot. The installer downloads `user-data` and `meta-data` from Solfleet.
 
-The address ends with this PC's name.
+On the next boot the PC downloads the controller and starts it.
 
 ### B. A machine that already has Ubuntu
 
