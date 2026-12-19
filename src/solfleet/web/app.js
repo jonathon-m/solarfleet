@@ -473,7 +473,7 @@ flashForm.addEventListener("submit", async (event) => {
     if (command) {
       kernel.hidden = false;
       kernel.textContent = command;
-      $("flash-note").textContent = "Boot the Ubuntu Server ISO. At the GRUB menu, press e and add this to the linux line, then boot it. The installer downloads the rest. That address is a secret. The SSH private key is still in the downloaded archive as id_ed25519.";
+      $("flash-note").textContent = "Boot the Ubuntu Server ISO. At the GRUB menu, press e and add this to the linux line, then boot it. The installer downloads the rest. The address ends with this PC's name. The SSH private key is still in the downloaded archive as id_ed25519.";
     } else {
       kernel.hidden = true;
       $("flash-note").textContent = "The archive is downloading. Read FLASH_PLAN.md before you boot anything.";

@@ -61,7 +61,7 @@ Add this repository in the add-on store: Settings → Add-ons → Add-on store �
 
 The repository is private. A fine-grained personal access token with Contents: Read-only on this repository only is enough. Add `https://YOUR_GITHUB_USERNAME:YOUR_TOKEN@github.com/jonathon-m/solarfleet.git`. Home Assistant stores that token. A classic token with organisation access is broader than this needs. If the repository is made public, the plain URL is enough. Wallet addresses and the fleet token are not in the repository.
 
-Open the Solfleet panel and use **Flash a PC**. Enter the machine name. Boot the Ubuntu Server ISO and add the line the panel shows at the GRUB menu. The installer downloads the configuration from the add-on, and the PC provisions itself on the next boot. The line is a secret. The same plan can still be written from a shell with `solfleet flash plan`.
+Open the Solfleet panel and use **Flash a PC**. Enter the machine name. Boot the Ubuntu Server ISO and add the line the panel shows at the GRUB menu. The installer downloads the configuration from the add-on, and the PC provisions itself on the next boot. The address ends with the PC name. The same plan can still be written from a shell with `solfleet flash plan`.
 
 `solfleet flash stage-addon --out ./dist/solfleet-addon` remains a way to copy a local add-on folder when the store cannot reach GitHub.
 

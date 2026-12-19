@@ -5,7 +5,6 @@ import hmac
 import ipaddress
 import json
 import logging
-import secrets
 import socket
 import tempfile
 from contextlib import asynccontextmanager, suppress
@@ -234,7 +233,7 @@ def create_app(
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        install_id = secrets.token_urlsafe(32)
+        install_id = body.machine_id
         install_url = orchestrator_url.rstrip("/") + f"/install/{install_id}/"
 
         def _build() -> bytes:

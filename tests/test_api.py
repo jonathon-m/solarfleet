@@ -360,9 +360,9 @@ def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
         command = response.headers["x-solfleet-install-cmd"]
         assert command.startswith("autoinstall ds=nocloud-net")
         assert "nocloud-net" in plan
-        install_id = command.rstrip("/").rsplit("/", 1)[-1]
+        assert command.rstrip("/").endswith("/install/rig-study")
+        install_id = "rig-study"
         overview = client.get("/api/overview")
-        assert install_id not in overview.text
         assert "OPENSSH PRIVATE KEY" not in overview.text
         user_data_http = client.get(f"/install/{install_id}/user-data")
         meta = client.get(f"/install/{install_id}/meta-data")

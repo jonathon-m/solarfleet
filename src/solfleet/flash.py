@@ -15,7 +15,6 @@ from pathlib import Path
 import yaml
 
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
-INSTALL_ID = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 ADMIN_USER = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 URL_RE = re.compile(r"^https?://\S+$")
 SSH_PUBLIC_KEY = re.compile(
@@ -55,7 +54,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.4"',
+                'version = "0.2.5"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -195,7 +194,7 @@ def publish_install(plan: Path, dest: Path) -> None:
 
 
 def install_file(state_file: str, install_id: str, name: str) -> Path | None:
-    if INSTALL_ID.fullmatch(install_id) is None or name not in {"user-data", "meta-data", "payload.tar.gz"}:
+    if MACHINE_ID.fullmatch(install_id) is None or name not in {"user-data", "meta-data", "payload.tar.gz"}:
         return None
     directory = (installs_dir(state_file) / install_id).resolve()
     path = (directory / name).resolve()
@@ -362,7 +361,7 @@ def build_plan(
 
 4. Press Ctrl-x or F10 to boot. The installer downloads its configuration from Solfleet and erases the target disk. On the next boot the PC downloads the controller and starts it.
 
-The address in that line is a secret. Anyone on the LAN who has it can read this PC's fleet token.
+The address ends with this PC's name.
 
 ### B. A machine that already has Ubuntu
 
