@@ -6,22 +6,13 @@ demo_mode: true
 assume_hold_met: true
 expose_demo_token: true
 allow_manual_readings: true
-start_surplus_watts: 800
-stop_surplus_watts: 300
-start_delay_seconds: 5
-stop_delay_seconds: 5
-min_battery_soc: 30
 shutdown_when_revoked: false
 idle_before_shutdown_seconds: 20
-fleet_power_cap_watts: 0
 offline_after_seconds: 20
 state_file: ./var/fleet-state.json
 wol_dry_run: true
 start_loop: true
-solar_sensor: sensor.solar_power
-house_sensor: sensor.house_power
-battery_sensor: sensor.battery_soc
-grid_export_sensor: ""
+mining_allowed_sensor: binary_sensor.mining_allowed
 wallets:
   XMR: DevSolfleetXMRWallet0001
   RVN: DevSolfleetRVNWallet0001

@@ -1,7 +1,7 @@
 name: Solfleet
-version: "0.2.3"
+version: "0.2.4"
 slug: solfleet
-description: Permit a mining fleet only while the house has surplus solar power.
+description: Permit a mining fleet only while a Home Assistant sensor says mining is allowed.
 arch:
   - amd64
   - aarch64
@@ -17,18 +17,9 @@ homeassistant_api: true
 hassio_api: true
 options:
   lease_seconds: 60
-  start_surplus_watts: 800
-  stop_surplus_watts: 300
-  start_delay_seconds: 180
-  stop_delay_seconds: 120
-  min_battery_soc: 30
+  mining_allowed_sensor: binary_sensor.mining_allowed
   shutdown_when_revoked: false
   idle_before_shutdown_seconds: 300
-  fleet_power_cap_watts: 0
-  solar_sensor: sensor.solar_power
-  house_sensor: sensor.house_power
-  battery_sensor: sensor.battery_soc
-  grid_export_sensor: ""
   token: ""
   demo_mode: false
   wallet_xmr: ""
@@ -47,18 +38,9 @@ options:
   client_poll_seconds: 15
 schema:
   lease_seconds: int(15,3600)
-  start_surplus_watts: int(0,100000)
-  stop_surplus_watts: int(0,100000)
-  start_delay_seconds: int(0,3600)
-  stop_delay_seconds: int(0,3600)
-  min_battery_soc: int(-1,100)
+  mining_allowed_sensor: str
   shutdown_when_revoked: bool
   idle_before_shutdown_seconds: int(0,86400)
-  fleet_power_cap_watts: int(0,100000)
-  solar_sensor: str
-  house_sensor: str
-  battery_sensor: str
-  grid_export_sensor: str?
   token: password
   demo_mode: bool
   wallet_xmr: password

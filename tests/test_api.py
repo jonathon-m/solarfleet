@@ -11,7 +11,7 @@ from solfleet.config import OrchestratorSettings, utcnow
 from solfleet.flash import advertise_url
 from solfleet.ha_options import options_to_mapping, resolve_token
 from solfleet.hardware import read_primary_mac
-from solfleet.service import FleetService, power_to_watts
+from solfleet.service import FleetService
 
 
 def _settings(tmp_path, **overrides):
@@ -22,11 +22,6 @@ def _settings(tmp_path, **overrides):
         assume_hold_met=False,
         expose_demo_token=False,
         start_loop=False,
-        start_surplus_watts=800,
-        stop_surplus_watts=300,
-        start_delay_seconds=0,
-        stop_delay_seconds=0,
-        min_battery_soc=30,
         state_file=str(tmp_path / "state.json"),
         wol_dry_run=True,
         shutdown_when_revoked=False,
@@ -48,7 +43,7 @@ def test_permission_and_status_round_trip(tmp_path):
         assert denied.status_code == 401
 
         headers = {"Authorization": "Bearer fleet-token-unique"}
-        service.set_scenario("manual", solar_watts=3200, house_watts=500, battery_soc=80)
+        service.set_mining_allowed(True)
         service.tick()
         allowed = client.get("/api/v1/permission/rig-live", headers=headers)
         assert allowed.status_code == 200
@@ -78,7 +73,7 @@ def test_permission_and_status_round_trip(tmp_path):
         assert machine["presence"] == "mining"
         assert machine["name"] == "Live"
 
-        service.set_scenario("manual", solar_watts=0, house_watts=400, battery_soc=80)
+        service.set_mining_allowed(False)
         service.tick()
         revoked = client.get("/api/v1/permission/rig-live", headers=headers).json()
         assert revoked["allowed"] is False
@@ -89,18 +84,18 @@ def test_cross_site_write_is_refused(tmp_path):
     app, _service = _app(tmp_path)
     with TestClient(app) as client:
         response = client.post(
-            "/api/scenario",
+            "/api/demo-permission",
             headers={
                 "Authorization": "Bearer fleet-token-unique",
                 "Sec-Fetch-Site": "cross-site",
             },
-            json={"name": "manual", "solar_watts": 1, "house_watts": 1, "battery_soc": 50},
+            json={"allowed": False},
         )
         assert response.status_code == 403
         missing = client.post(
-            "/api/scenario",
+            "/api/demo-permission",
             headers={"Authorization": "Bearer fleet-token-unique"},
-            json={"name": "manual", "solar_watts": 3000, "house_watts": 400, "battery_soc": 90},
+            json={"allowed": True},
         )
         assert missing.status_code == 200
 
@@ -121,7 +116,6 @@ def test_demo_fleet_projects_three_hardware_classes(tmp_path):
         demo_mode=True,
         assume_hold_met=True,
         expose_demo_token=True,
-        start_delay_seconds=5,
     )
     service = FleetService(settings)
     service.tick()
@@ -144,7 +138,7 @@ def test_operator_shutdown_sets_the_flag(tmp_path):
     service = _app_tuple[1]
     service.register("rig-a", name="A", nominal_watts=100, origin="client")
     service.machines["rig-a"].last_seen = utcnow()
-    service.set_scenario("manual", solar_watts=3000, house_watts=400, battery_soc=80)
+    service.set_mining_allowed(True)
     service.tick()
     assert service.permission_document("rig-a")["allowed"] is True
     service.request_shutdown("rig-a")
@@ -245,13 +239,18 @@ def test_client_setup_rejects_a_bad_wallet_and_keeps_the_old_one(tmp_path):
         assert service.settings.cpu_temp_c == 85
 
 
-def test_addon_options_disable_zero_cap_and_persist_token(tmp_path):
+def test_addon_options_keep_only_the_mining_sensor(tmp_path):
     mapping = options_to_mapping(
-        {"fleet_power_cap_watts": 0, "min_battery_soc": -1, "solar_sensor": "sensor.pv", "house_sensor": "sensor.house"},
+        {
+            "mining_allowed_sensor": " binary_sensor.mining_allowed ",
+            "solar_sensor": "sensor.pv",
+            "fleet_power_cap_watts": 0,
+        },
         token="abc",
     )
-    assert mapping["fleet_power_cap_watts"] is None
-    assert mapping["min_battery_soc"] is None
+    assert mapping["mining_allowed_sensor"] == "binary_sensor.mining_allowed"
+    assert "solar_sensor" not in mapping
+    assert "fleet_power_cap_watts" not in mapping
     assert mapping["expose_demo_token"] is False
     first = resolve_token({}, tmp_path)
     second = resolve_token({}, tmp_path)
@@ -410,13 +409,11 @@ def test_check_in_records_a_mac_without_replacing_one(tmp_path):
     assert service.machines["rig-set"].mac == "02:00:00:00:00:11"
 
 
-def test_kilowatt_sensors_are_read_as_watts(tmp_path, monkeypatch):
+def test_mining_allowed_sensor_is_the_only_power_input(tmp_path, monkeypatch):
     states = {
-        "sensor.solar": {"state": "3.2", "attributes": {"unit_of_measurement": "kW"}},
-        "sensor.house": {"state": "700", "attributes": {"unit_of_measurement": "W"}},
-        "sensor.battery": {"state": "81", "attributes": {"unit_of_measurement": "%"}},
-        "sensor.grid": {"state": "-0.25", "attributes": {"unit_of_measurement": "kW"}},
-        "sensor.energy": {"state": "12", "attributes": {"unit_of_measurement": "kWh"}},
+        "binary_sensor.mining_allowed": {"state": "on"},
+        "binary_sensor.off": {"state": "off"},
+        "sensor.unclear": {"state": "3.2", "attributes": {"unit_of_measurement": "kW"}},
     }
 
     class Response:
@@ -430,24 +427,36 @@ def test_kilowatt_sensors_are_read_as_watts(tmp_path, monkeypatch):
             return self._payload
 
     def fake_get(url, headers, timeout):
-        return Response(states[url.rsplit("/", 1)[-1]])
+        entity = url.rsplit("/", 1)[-1]
+        if entity not in states:
+            raise RuntimeError("missing")
+        return Response(states[entity])
 
     monkeypatch.setattr("solfleet.service.httpx.get", fake_get)
-    _app_unused, service = _app(
+    _unused, service = _app(
         tmp_path,
         ha_base_url="http://supervisor/core",
         ha_token="ha-token",
-        solar_sensor="sensor.solar",
-        house_sensor="sensor.house",
-        battery_sensor="sensor.battery",
-        grid_export_sensor="sensor.grid",
+        mining_allowed_sensor="binary_sensor.mining_allowed",
     )
-    readings = service._read_ha()
-    assert readings.solar_watts == 3200
-    assert readings.house_watts == 700
-    assert readings.battery_soc == 81
-    assert readings.surplus_watts == -250
-    assert power_to_watts("12", "kWh") is None
+    service.tick()
+    assert service.policy.allowed is True
+    assert service.readings.state == "on"
+
+    service.settings.mining_allowed_sensor = "binary_sensor.off"
+    service._ha_cache = None
+    service.tick()
+    assert service.policy.allowed is False
+
+    service.settings.mining_allowed_sensor = "sensor.unclear"
+    service._ha_cache = None
+    service.tick()
+    assert service.policy.allowed is False
+
+    service.settings.mining_allowed_sensor = "sensor.missing"
+    service._ha_cache = None
+    service.tick()
+    assert service.policy.allowed is False
 
 
 def test_ingress_panel_does_not_need_the_fleet_token(tmp_path):

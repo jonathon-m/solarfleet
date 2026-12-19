@@ -6,7 +6,7 @@ from solfleet.catalog import load_catalog
 from solfleet.fixtures import garage, loft, shed
 from solfleet.models import CpuInfo, GpuInfo, Inventory
 from solfleet.permission import evaluate_permission, next_action
-from solfleet.policy import PolicyConfig, SurplusPolicy, allocate_power
+from solfleet.policy import MiningFlagPolicy, flag_from_state
 from solfleet.safety import ThermalLimits, thermal_decision
 from solfleet.selection import reward_score, select_workloads
 from solfleet.wol import build_magic_packet
@@ -179,25 +179,17 @@ def test_next_action_stops_and_only_then_shuts_down():
     assert next_action(verdict=deny, miners_running=False, now=now) == "shutdown"
 
 
-def test_policy_hysteresis_and_missing_sensor():
-    policy = SurplusPolicy(PolicyConfig(1000, 400, 10, 10, 20))
-    assert policy.update(1500, 50, 0) is False
-    assert policy.update(1500, 50, 9) is False
-    assert policy.update(1500, 50, 10) is True
-    assert policy.update(700, 50, 11) is True
-    assert policy.update(100, 50, 11) is True
-    assert policy.update(100, 50, 21) is False
-    assert policy.update(1500, 50, 21) is False
-    assert policy.update(1500, 50, 31) is True
-    assert policy.update(None, 50, 31) is True
-    assert policy.update(None, 50, 41) is False
-    assert policy.update(2000, 10, 50) is False
-
-
-def test_allocate_power_is_a_budget():
-    assert allocate_power([("a", 80, 1), ("b", 80, 5)], 100) == {"b"}
-    assert allocate_power([("a", 40, 1), ("b", 50, 2)], None) == {"a", "b"}
-    assert allocate_power([("shed", 90, 1), ("garage", 230, 3)], 250) == {"garage"}
+def test_mining_flag_follows_the_sensor_and_fails_closed():
+    assert flag_from_state("on") is True
+    assert flag_from_state("true") is True
+    assert flag_from_state("1") is True
+    assert flag_from_state("off") is False
+    assert flag_from_state("3.2") is None
+    assert flag_from_state("unavailable") is None
+    policy = MiningFlagPolicy()
+    assert policy.update(None, sensor="binary_sensor.mining_allowed", state=None) is False
+    assert policy.update(True, sensor="binary_sensor.mining_allowed", state="on") is True
+    assert policy.update(False, sensor="binary_sensor.mining_allowed", state="off") is False
 
 
 def test_thermal_pause_and_resume():
@@ -217,8 +209,3 @@ def test_magic_packet_layout():
     packet = build_magic_packet("01:02:03:04:05:06")
     assert packet[:6] == b"\xff" * 6
     assert packet[6:] == bytes.fromhex("010203040506") * 16
-
-
-def test_policy_rejects_inverted_thresholds():
-    with pytest.raises(ValueError):
-        PolicyConfig(100, 200, 0, 0, None)

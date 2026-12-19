@@ -91,9 +91,9 @@ button, input { font: inherit; color: inherit; }
   margin: 0.2rem 0 0;
   font-family: var(--serif);
   font-weight: 560;
-  font-size: clamp(4.4rem, 9vw, 7.4rem);
+  font-size: clamp(3.4rem, 8vw, 6.2rem);
   letter-spacing: -0.045em;
-  line-height: 0.82;
+  line-height: 0.9;
 }
 
 .caption { margin-top: 0.45rem; }

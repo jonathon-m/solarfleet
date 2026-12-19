@@ -1,8 +1,8 @@
 # Solfleet
 
-Solfleet runs a small fleet of Ubuntu mining PCs on electricity the house is not using. Home Assistant, or the orchestrator in front of it, decides when surplus power is available. Each PC detects its own CPU and GPUs and starts a compatible miner. A PC that boots with no lease stays idle.
+Solfleet runs a small fleet of Ubuntu mining PCs when a Home Assistant sensor says mining is allowed. Each PC detects its own CPU and GPUs and starts a compatible miner. A PC that boots with no lease stays idle.
 
-Electricity price is not an input. The controller never subtracts a power cost, and it will not refuse a workload because it uses more watts. A fleet cap, when you set one, is only a budget of watts the surplus can cover.
+Electricity price is not an input. The controller never subtracts a power cost, and it will not refuse a workload because it uses more watts. The only permission input is the `mining_allowed` sensor.
 
 ## Run the dashboard
 
@@ -12,7 +12,7 @@ python3 -m venv .venv
 .venv/bin/solfleet serve --config config/orchestrator.dev.yaml --host 127.0.0.1 --port 8741
 ```
 
-Open `http://127.0.0.1:8741`. The dev config includes a local token (`solfleet-dev`) and three projected machines so the selector is visible before any hardware is plugged in. Sunny, cloudy, night, and low-battery scenarios exercise the start delay, stop delay, and battery floor. Wake-on-LAN packets are recorded and not broadcast (`wol_dry_run`).
+Open `http://127.0.0.1:8741`. The dev config includes a local token (`solfleet-dev`) and three projected machines so the selector is visible before any hardware is plugged in. The demo starts with mining allowed. Wake-on-LAN packets are recorded and not broadcast (`wol_dry_run`).
 
 In another shell, a live controller can report in. It uses a simulated miner and does not contact a pool:
 
@@ -28,7 +28,7 @@ In another shell, a live controller can report in. It uses a simulated miner and
 | --- | --- | --- |
 | Flash plan and provisioner | Solfleet panel, or `solfleet flash plan` | Home Assistant, then the new PC |
 | Mining controller | `solfleet client` | Each Ubuntu miner, via systemd |
-| Orchestrator | `solfleet serve`, or the Home Assistant add-on | The machine that can see the solar sensors |
+| Orchestrator | `solfleet serve`, or the Home Assistant add-on | The machine that can read the mining sensor |
 
 ### Flash a PC
 
@@ -57,19 +57,17 @@ solfleet doctor --config /etc/solfleet/machine.yaml
 
 ### Home Assistant add-on
 
-Add this repository in the add-on store: Settings → Add-ons → Add-on store → ⋮ → Repositories → `https://github.com/jonathon-m/solarfleet`. Install **Solfleet** from that list. Set the sensor entity ids, the Monero, Ravencoin, and Ergo wallets, and the fleet token. Leave the token blank to have one written to `/data/solfleet-token` on first start. A discovered PC receives only the wallets its CPU or GPUs can use, plus the pools and client options saved in the app.
+Add this repository in the add-on store: Settings → Add-ons → Add-on store → ⋮ → Repositories → `https://github.com/jonathon-m/solarfleet`. Install **Solfleet** from that list. Set `mining_allowed_sensor`, the Monero, Ravencoin, and Ergo wallets, and the fleet token. Leave the token blank to have one written to `/data/solfleet-token` on first start. A discovered PC receives only the wallets its CPU or GPUs can use, plus the pools and client options saved in the app.
 
 The repository is private. A fine-grained personal access token with Contents: Read-only on this repository only is enough. Add `https://YOUR_GITHUB_USERNAME:YOUR_TOKEN@github.com/jonathon-m/solarfleet.git`. Home Assistant stores that token. A classic token with organisation access is broader than this needs. If the repository is made public, the plain URL is enough. Wallet addresses and the fleet token are not in the repository.
 
 Open the Solfleet panel and use **Flash a PC**. Enter the machine name. Boot the Ubuntu Server ISO and add the line the panel shows at the GRUB menu. The installer downloads the configuration from the add-on, and the PC provisions itself on the next boot. The line is a secret. The same plan can still be written from a shell with `solfleet flash plan`.
 
-Solar, house, and grid-export sensors that report kilowatts are converted to watts using the entity's unit. Thresholds stay in watts.
-
 `solfleet flash stage-addon --out ./dist/solfleet-addon` remains a way to copy a local add-on folder when the store cannot reach GitHub.
 
 The panel reads balances for those wallets. Ravencoin and Ergo come from the public chain. Monero does not publish a balance for an address, so that card says the wallet is hidden and, when the pool is SupportXMR, MoneroOcean, or 2Miners, shows the unpaid pool amount separately. The same figures are published to Home Assistant as `sensor.solfleet_ravencoin_wallet`, `sensor.solfleet_ergo_wallet`, `sensor.solfleet_monero_wallet`, and a matching `_unpaid` sensor for each coin. The address itself is not sent.
 
-Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. The panel is served on port 8741. Point `solar_sensor` and `house_sensor` at watt entities, or set `grid_export_sensor` to a signed export entity (positive means the house is exporting). `min_battery_soc: -1` ignores the battery. `fleet_power_cap_watts: 0` disables the cap.
+Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. The panel is served on port 8741. Point `mining_allowed_sensor` at one entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. Any other state, including a missing sensor, keeps mining off.
 
 Put the mining PCs on the same LAN as Home Assistant. If an old router is reused as a switch, disable its DHCP server and connect the upstream network to a LAN port.
 

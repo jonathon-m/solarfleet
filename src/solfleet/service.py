@@ -16,7 +16,7 @@ from solfleet.balances import BalanceCache, publish_home_assistant
 from solfleet.catalog import load_catalog
 from solfleet.config import OrchestratorSettings, iso, utcnow
 from solfleet.fixtures import garage, loft, shed
-from solfleet.policy import PolicyConfig, SurplusPolicy, allocate_power
+from solfleet.policy import MiningFlagPolicy, flag_from_state
 from solfleet.provisioning import (
     assign_config,
     describe_setup,
@@ -31,45 +31,14 @@ from solfleet.wol import canonical_mac, send_magic_packet
 
 logger = logging.getLogger("solfleet.orchestrator")
 
-_KILOWATT_UNITS = {"kw", "kilowatt", "kilowatts"}
-_WATT_UNITS = {"", "w", "watt", "watts"}
-
-
-def plain_number(state: object) -> float | None:
-    try:
-        return float(str(state).replace(",", ""))
-    except (TypeError, ValueError):
-        return None
-
-
-def power_to_watts(state: object, unit: object) -> float | None:
-    """Convert a Home Assistant power reading to watts. Kilowatts are scaled."""
-    value = plain_number(state)
-    if value is None:
-        return None
-    key = str(unit or "").strip().lower().replace(" ", "")
-    if key in _WATT_UNITS:
-        return value
-    if key in _KILOWATT_UNITS:
-        return value * 1000.0
-    return None
-
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
-
-SCENARIOS = {
-    "sunny": (3200.0, 620.0, 81.0),
-    "cloudy": (1000.0, 720.0, 48.0),
-    "night": (0.0, 540.0, 36.0),
-    "low-battery": (3000.0, 400.0, 18.0),
-}
 
 
 @dataclass
 class Readings:
-    solar_watts: float | None
-    house_watts: float | None
-    battery_soc: float | None
-    surplus_watts: float | None
+    mining_allowed: bool | None
+    sensor: str | None
+    state: str | None
     source: str
 
 
@@ -108,15 +77,13 @@ class FleetService:
     def __init__(self, settings: OrchestratorSettings):
         self.settings = settings
         self.catalog = load_catalog()
-        self.policy = SurplusPolicy(self._policy_config())
+        self.policy = MiningFlagPolicy()
         self.machines: dict[str, Machine] = {}
         self.removed: set[str] = set()
         self.events: list[dict] = []
         self.samples: list[dict] = []
-        self.readings = Readings(None, None, None, None, "unconfigured")
-        self.scenario = "sunny" if settings.demo_mode else "sensors"
-        self.manual: tuple[float, float, float] | None = None
-        self._bootstrapped = False
+        self.readings = Readings(None, None, None, "unconfigured")
+        self.manual_flag: bool | None = True if settings.demo_mode else None
         self._seen_policy = False
         self._last_allowed = False
         self._wol_at: dict[str, float] = {}
@@ -131,15 +98,6 @@ class FleetService:
         if settings.start_loop:
             threading.Thread(target=self._balance_loop, name="solfleet-balances", daemon=True).start()
 
-    def _policy_config(self) -> PolicyConfig:
-        return PolicyConfig(
-            start_surplus_watts=self.settings.start_surplus_watts,
-            stop_surplus_watts=self.settings.stop_surplus_watts,
-            start_delay_seconds=self.settings.start_delay_seconds,
-            stop_delay_seconds=self.settings.stop_delay_seconds,
-            min_battery_soc=self.settings.min_battery_soc,
-        )
-
     def log(self, message: str, level: str = "info") -> None:
         self.events.append({"t": iso(utcnow()), "level": level, "message": message})
         del self.events[:-200]
@@ -148,14 +106,11 @@ class FleetService:
     def tick(self, now_m: float | None = None) -> None:
         now_m = time.monotonic() if now_m is None else now_m
         self._refresh_readings()
-        if self.settings.assume_hold_met and not self._bootstrapped:
-            self.policy.update(
-                self.readings.surplus_watts,
-                self.readings.battery_soc,
-                now_m - self.policy.config.start_delay_seconds - 1,
-            )
-            self._bootstrapped = True
-        self.policy.update(self.readings.surplus_watts, self.readings.battery_soc, now_m)
+        self.policy.update(
+            self.readings.mining_allowed,
+            sensor=self.readings.sensor,
+            state=self.readings.state,
+        )
         self._mark_demo_seen()
         self._update_shutdown_timers(now_m)
         self._maybe_wake(now_m)
@@ -182,60 +137,19 @@ class FleetService:
                 logger.exception("orchestrator tick failed")
             time.sleep(1)
 
-    def set_scenario(
-        self,
-        name: str,
-        *,
-        solar_watts: float | None = None,
-        house_watts: float | None = None,
-        battery_soc: float | None = None,
-    ) -> None:
+    def set_mining_allowed(self, allowed: bool) -> None:
         if not (self.settings.demo_mode or self.settings.allow_manual_readings):
-            raise PermissionError("Manual power readings are disabled.")
-        if name == "manual":
-            if solar_watts is None or house_watts is None or battery_soc is None:
-                raise ValueError("Manual readings need solar, house, and battery.")
-            self.scenario = "manual"
-            self.manual = (float(solar_watts), float(house_watts), float(battery_soc))
-            self.log(
-                f"Power readings set by hand: solar {solar_watts:.0f} W, "
-                f"house {house_watts:.0f} W, battery {battery_soc:.0f}%."
-            )
-            return
-        if name not in SCENARIOS:
-            raise ValueError("Unknown scenario.")
-        self.scenario = name
-        self.manual = None
-        self.log(f"Power scenario is {name}.")
+            raise PermissionError("The mining flag comes from the Home Assistant sensor.")
+        self.manual_flag = bool(allowed)
+        self.log("Mining flag set by hand: " + ("on." if allowed else "off."))
 
     def update_thresholds(self, data: dict) -> None:
         settings = self.settings
-        if "start_surplus_watts" in data:
-            settings.start_surplus_watts = float(data["start_surplus_watts"])
-        if "stop_surplus_watts" in data:
-            settings.stop_surplus_watts = float(data["stop_surplus_watts"])
-        if "start_delay_seconds" in data:
-            settings.start_delay_seconds = float(data["start_delay_seconds"])
-        if "stop_delay_seconds" in data:
-            settings.stop_delay_seconds = float(data["stop_delay_seconds"])
-        if "min_battery_soc" in data:
-            value = data["min_battery_soc"]
-            settings.min_battery_soc = None if value is None or float(value) < 0 else float(value)
-        if "fleet_power_cap_watts" in data:
-            value = data["fleet_power_cap_watts"]
-            settings.fleet_power_cap_watts = None if value is None or float(value) <= 0 else float(value)
         if "shutdown_when_revoked" in data:
             settings.shutdown_when_revoked = bool(data["shutdown_when_revoked"])
         if "idle_before_shutdown_seconds" in data:
             settings.idle_before_shutdown_seconds = float(data["idle_before_shutdown_seconds"])
-        allowed = self.policy.allowed
-        self.policy = SurplusPolicy(self._policy_config())
-        self.policy.allowed = allowed
-        self.log(
-            "Thresholds updated: "
-            f"start {settings.start_surplus_watts:.0f} W, "
-            f"stop {settings.stop_surplus_watts:.0f} W."
-        )
+        self.log("Shutdown settings updated.")
 
     def update_client_setup(self, data: dict) -> None:
         update_profile(self.settings, data)
@@ -357,30 +271,21 @@ class FleetService:
                 "hold_required": self.policy.hold_required,
             },
             "readings": {
-                "solar_watts": self.readings.solar_watts,
-                "house_watts": self.readings.house_watts,
-                "battery_soc": self.readings.battery_soc,
-                "surplus_watts": self.readings.surplus_watts,
+                "mining_allowed": self.readings.mining_allowed,
+                "sensor": self.readings.sensor,
+                "state": self.readings.state,
                 "source": self.readings.source,
-                "scenario": self.scenario,
             },
             "samples": self.samples[-180:],
             "machines": machines,
             "events": list(reversed(self.events[-40:])),
             "fleet": {
-                "cap_watts": settings.fleet_power_cap_watts,
                 "reserved_watts": reserved,
             },
             "controls": {
-                "scenarios": settings.demo_mode or settings.allow_manual_readings,
+                "manual_flag": settings.demo_mode or settings.allow_manual_readings,
                 "demo": settings.demo_mode,
                 "thresholds": {
-                    "start_surplus_watts": settings.start_surplus_watts,
-                    "stop_surplus_watts": settings.stop_surplus_watts,
-                    "start_delay_seconds": settings.start_delay_seconds,
-                    "stop_delay_seconds": settings.stop_delay_seconds,
-                    "min_battery_soc": settings.min_battery_soc,
-                    "fleet_power_cap_watts": settings.fleet_power_cap_watts,
                     "shutdown_when_revoked": settings.shutdown_when_revoked,
                     "idle_before_shutdown_seconds": settings.idle_before_shutdown_seconds,
                 },
@@ -481,7 +386,7 @@ class FleetService:
             reason = "Operator hold. This machine will not mine."
         elif machine.override == "allow":
             wants = True
-            reason = "Operator override. Solar policy is bypassed for this machine only."
+            reason = "Operator override. The mining sensor is bypassed for this machine only."
         elif self.policy.allowed:
             wants = True
             reason = self.policy.reason
@@ -489,12 +394,6 @@ class FleetService:
             wants = False
             reason = self.policy.reason
         allowed = wants and machine.machine_id in fitting
-        if wants and not allowed:
-            cap = self.settings.fleet_power_cap_watts or 0
-            reason = (
-                f"Fleet availability cap is {cap:.0f} W. "
-                f"This machine's {machine.nominal_watts:.0f} W does not fit."
-            )
         shutdown = False
         if not allowed and self._online(machine):
             if machine.shutdown_forced:
@@ -513,7 +412,7 @@ class FleetService:
             for machine in self.machines.values()
             if self._wants(machine)
         ]
-        return allocate_power(wanting, self.settings.fleet_power_cap_watts)
+        return {machine_id for machine_id, _, _ in wanting}
 
     def _wants(self, machine: Machine) -> bool:
         if machine.override == "deny":
@@ -544,43 +443,36 @@ class FleetService:
         return body
 
     def _refresh_readings(self) -> None:
-        if self.scenario == "manual" and self.manual is not None:
-            solar, house, battery = self.manual
-            self.readings = Readings(solar, house, battery, solar - house, "manual")
-            return
-        if self.settings.demo_mode and self.scenario in SCENARIOS:
-            solar, house, battery = SCENARIOS[self.scenario]
-            solar = solar + 12 * math.sin(time.time() / 3)
-            self.readings = Readings(solar, house, battery, solar - house, "demo")
+        if self.manual_flag is not None and (self.settings.demo_mode or self.settings.allow_manual_readings):
+            state = "on" if self.manual_flag else "off"
+            source = "demo" if self.settings.demo_mode else "manual"
+            self.readings = Readings(self.manual_flag, None, state, source)
             return
         if self._ha_configured():
             self.readings = self._read_ha()
             return
-        self.readings = Readings(None, None, None, None, "unconfigured")
+        self.readings = Readings(None, self.settings.mining_allowed_sensor, None, "unconfigured")
 
     def _ha_configured(self) -> bool:
-        return bool(self.settings.ha_base_url and self.settings.ha_token and (
-            self.settings.grid_export_sensor or (self.settings.solar_sensor and self.settings.house_sensor)
-        ))
+        return bool(
+            self.settings.ha_base_url
+            and self.settings.ha_token
+            and self.settings.mining_allowed_sensor
+        )
 
     def _read_ha(self) -> Readings:
         now_m = time.monotonic()
         if self._ha_cache is not None and now_m - self._ha_cache_at < 5:
             return self._ha_cache
+        sensor = self.settings.mining_allowed_sensor
         try:
-            solar = self._ha_power(self.settings.solar_sensor)
-            house = self._ha_power(self.settings.house_sensor)
-            battery = self._ha_number(self.settings.battery_sensor)
-            if self.settings.grid_export_sensor:
-                surplus = self._ha_power(self.settings.grid_export_sensor)
-            elif solar is not None and house is not None:
-                surplus = solar - house
-            else:
-                surplus = None
-            readings = Readings(solar, house, battery, surplus, "home assistant")
+            payload = self._ha_state(sensor or "")
+            state = payload.get("state")
+            shown = None if state is None else str(state)
+            readings = Readings(flag_from_state(state), sensor, shown, "home assistant")
         except Exception:
-            logger.warning("home assistant sensors could not be read", exc_info=True)
-            readings = Readings(None, None, None, None, "home assistant (unreachable)")
+            logger.warning("mining_allowed sensor could not be read", exc_info=True)
+            readings = Readings(None, sensor, None, "home assistant (unreachable)")
         self._ha_cache = readings
         self._ha_cache_at = now_m
         return readings
@@ -595,23 +487,6 @@ class FleetService:
         response.raise_for_status()
         payload = response.json()
         return payload if isinstance(payload, dict) else {}
-
-    def _ha_power(self, entity: str | None) -> float | None:
-        if not entity:
-            return None
-        payload = self._ha_state(entity)
-        attributes = payload.get("attributes") if isinstance(payload.get("attributes"), dict) else {}
-        unit = attributes.get("unit_of_measurement")
-        value = power_to_watts(payload.get("state"), unit)
-        if value is None and plain_number(payload.get("state")) is not None:
-            logger.warning("Ignoring %s because its unit %s is not watts or kilowatts.", entity, unit or "unset")
-        return value
-
-    def _ha_number(self, entity: str | None) -> float | None:
-        if not entity:
-            return None
-        payload = self._ha_state(entity)
-        return plain_number(payload.get("state"))
 
     def _mark_demo_seen(self) -> None:
         now = utcnow()
@@ -664,9 +539,7 @@ class FleetService:
         self.samples.append(
             {
                 "t": time.time(),
-                "surplus": self.readings.surplus_watts,
-                "solar": self.readings.solar_watts,
-                "house": self.readings.house_watts,
+                "mining_allowed": self.readings.mining_allowed,
                 "allowed": self.policy.allowed,
             }
         )

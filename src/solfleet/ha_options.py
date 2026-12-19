@@ -26,16 +26,6 @@ def resolve_token(options: dict, data_dir: Path) -> str:
 
 
 def options_to_mapping(options: dict, *, token: str) -> dict:
-    battery = options.get("min_battery_soc", 30)
-    cap = options.get("fleet_power_cap_watts") or 0
-    try:
-        battery_value = float(battery)
-    except (TypeError, ValueError):
-        battery_value = 30
-    try:
-        cap_value = float(cap)
-    except (TypeError, ValueError):
-        cap_value = 0
     return {
         "listen_host": "0.0.0.0",
         "listen_port": 8741,
@@ -45,24 +35,15 @@ def options_to_mapping(options: dict, *, token: str) -> dict:
         "assume_hold_met": False,
         "expose_demo_token": False,
         "allow_manual_readings": bool(options.get("demo_mode", False)),
-        "start_surplus_watts": float(options.get("start_surplus_watts", 800)),
-        "stop_surplus_watts": float(options.get("stop_surplus_watts", 300)),
-        "start_delay_seconds": float(options.get("start_delay_seconds", 180)),
-        "stop_delay_seconds": float(options.get("stop_delay_seconds", 120)),
-        "min_battery_soc": None if battery_value < 0 else battery_value,
         "shutdown_when_revoked": bool(options.get("shutdown_when_revoked", False)),
         "idle_before_shutdown_seconds": float(options.get("idle_before_shutdown_seconds", 300)),
-        "fleet_power_cap_watts": None if cap_value <= 0 else cap_value,
         "offline_after_seconds": 30,
         "state_file": "/data/fleet-state.json",
         "wol_dry_run": False,
         "start_loop": True,
         "ha_base_url": os.environ.get("HA_BASE_URL", "http://supervisor/core"),
         "ha_token": os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HA_TOKEN"),
-        "solar_sensor": options.get("solar_sensor") or None,
-        "house_sensor": options.get("house_sensor") or None,
-        "battery_sensor": options.get("battery_sensor") or None,
-        "grid_export_sensor": options.get("grid_export_sensor") or None,
+        "mining_allowed_sensor": str(options.get("mining_allowed_sensor") or "").strip() or None,
         "wallets": {
             "XMR": str(options.get("wallet_xmr") or "").strip(),
             "RVN": str(options.get("wallet_rvn") or "").strip(),

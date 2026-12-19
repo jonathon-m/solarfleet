@@ -84,65 +84,6 @@ function setNotice(text) {
   node.textContent = text;
 }
 
-function drawChart(samples, start, stop) {
-  const canvas = $("chart");
-  const dpr = window.devicePixelRatio || 1;
-  const width = canvas.clientWidth || 640;
-  const height = canvas.clientHeight || 140;
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
-  const pen = canvas.getContext("2d");
-  pen.setTransform(dpr, 0, 0, dpr, 0, 0);
-  pen.clearRect(0, 0, width, height);
-  const values = samples.map((sample) => sample.surplus).filter((value) => value != null);
-  if (!values.length) return;
-  const marks = values.concat([start || 0, stop || 0, 0]);
-  let min = Math.min(...marks);
-  let max = Math.max(...marks);
-  if (min === max) max = min + 1;
-  const pad = 8;
-  const x = (index) => pad + (index / Math.max(1, samples.length - 1)) * (width - pad * 2);
-  const y = (value) => height - pad - ((value - min) / (max - min)) * (height - pad * 2);
-  const line = (value, color) => {
-    pen.strokeStyle = color;
-    pen.lineWidth = 1;
-    pen.beginPath();
-    pen.moveTo(pad, y(value));
-    pen.lineTo(width - pad, y(value));
-    pen.stroke();
-  };
-  line(0, "rgba(244,239,230,0.18)");
-  if (start != null) line(start, "rgba(198,224,138,0.7)");
-  if (stop != null) line(stop, "rgba(227,139,115,0.7)");
-  pen.beginPath();
-  samples.forEach((sample, index) => {
-    const value = sample.surplus == null ? 0 : sample.surplus;
-    if (index === 0) pen.moveTo(x(index), y(value));
-    else pen.lineTo(x(index), y(value));
-  });
-  pen.strokeStyle = "#f0a202";
-  pen.lineWidth = 2;
-  pen.stroke();
-}
-
-function renderMix(readings) {
-  const mix = $("mix");
-  mix.replaceChildren();
-  for (const [label, value, kind] of [
-    ["Generation", readings.solar_watts, "w"],
-    ["House", readings.house_watts, "w"],
-    ["Battery", readings.battery_soc, "pct"],
-  ]) {
-    const wrap = document.createElement("div");
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-    const dd = document.createElement("dd");
-    dd.textContent = kind === "pct" ? (value == null ? "—" : Math.round(value) + "%") : watts(value);
-    wrap.append(dt, dd);
-    mix.append(wrap);
-  }
-}
-
 function workloadList(items, empty) {
   const list = document.createElement("ul");
   list.className = "loads";
@@ -291,7 +232,7 @@ function renderMachine(machine) {
   const actions = document.createElement("div");
   actions.className = "actions";
   for (const [action, text] of [
-    ["follow", "Follow surplus"],
+    ["follow", "Follow sensor"],
     ["allow", "Force on"],
     ["deny", "Hold"],
     ["wake", "Wake"],
@@ -314,34 +255,18 @@ function renderMachine(machine) {
 function render(data) {
   const readings = data.readings;
   const policy = data.policy;
-  $("source").textContent = readings.source + (readings.scenario && readings.scenario !== "sensors" ? " · " + readings.scenario : "");
-  $("surplus-figure").textContent = watts(readings.surplus_watts);
-  const surplus = readings.surplus_watts;
-  $("surplus-caption").textContent = surplus == null
-    ? "No surplus reading"
-    : surplus >= 0 ? "Leaving the house" : "Drawing from the grid";
-  renderMix(readings);
+  $("source").textContent = readings.sensor || readings.source;
+  $("surplus-figure").textContent = readings.mining_allowed === true ? "On" : readings.mining_allowed === false ? "Off" : "—";
+  $("surplus-caption").textContent = readings.state
+    ? "Sensor state " + readings.state
+    : "No mining_allowed reading";
   const thresholds = data.controls.thresholds;
-  drawChart(data.samples || [], thresholds.start_surplus_watts, thresholds.stop_surplus_watts);
-
-  const hold = $("hold");
-  if (policy.arming && policy.hold_required > 0) {
-    hold.hidden = false;
-    const pct = Math.max(0, Math.min(100, (policy.hold_elapsed / policy.hold_required) * 100));
-    $("hold-fill").style.width = pct + "%";
-    $("hold-label").textContent = (policy.arming === "start" ? "Arming start" : "Arming stop");
-  } else {
-    hold.hidden = true;
-  }
 
   const pill = $("pill");
-  pill.className = "pill " + (policy.arming ? "wait" : policy.allowed ? "on" : "off");
-  pill.textContent = policy.arming ? "Holding" : policy.allowed ? "Permitted" : "Off";
+  pill.className = "pill " + (policy.allowed ? "on" : "off");
+  pill.textContent = policy.allowed ? "Permitted" : "Off";
   $("reason").textContent = policy.reason;
-  const cap = data.fleet.cap_watts;
-  $("fleet-power").textContent = cap
-    ? "Reserved " + watts(data.fleet.reserved_watts) + " of " + watts(cap)
-    : "Reserved " + watts(data.fleet.reserved_watts) + ". No fleet cap.";
+  $("fleet-power").textContent = "Permitted machines reserve " + watts(data.fleet.reserved_watts) + ".";
   $("catalog-note").textContent = "Reward table " + data.catalog.as_of + ". " + data.catalog.note;
 
   const banner = $("banner");
@@ -352,11 +277,11 @@ function render(data) {
     banner.hidden = true;
   }
 
-  document.querySelector(".controls").hidden = !data.controls.scenarios;
-  document.querySelectorAll("#scenarios button").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.scenario === readings.scenario));
+  document.querySelector(".controls").hidden = !data.controls.manual_flag;
+  document.querySelectorAll("#demo-flag button").forEach((button) => {
+    const on = button.dataset.allowed === "true";
+    button.setAttribute("aria-pressed", String(readings.mining_allowed === on));
   });
-  $("manual").hidden = readings.scenario !== "manual";
 
   renderBalances(data.balances || [], data.server_time);
 
@@ -420,7 +345,7 @@ function render(data) {
       const input = form.elements[name];
       if (!input) continue;
       if (input.type === "checkbox") input.checked = Boolean(value);
-      else input.value = value == null ? (name === "min_battery_soc" ? -1 : 0) : value;
+      else input.value = value == null ? 0 : value;
     }
     thresholdsReady = true;
   }
@@ -437,36 +362,11 @@ async function refresh() {
   }
 }
 
-$("scenarios").addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-scenario]");
+$("demo-flag").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-allowed]");
   if (!button) return;
-  const name = button.dataset.scenario;
   try {
-    if (name === "manual") {
-      await api("api/scenario", {
-        name,
-        solar_watts: Number($("solar-w").value),
-        house_watts: Number($("house-w").value),
-        battery_soc: Number($("battery").value),
-      });
-    } else {
-      await api("api/scenario", { name });
-    }
-    await refresh();
-  } catch (error) {
-    setNotice(error.message);
-  }
-});
-
-$("manual").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    await api("api/scenario", {
-      name: "manual",
-      solar_watts: Number($("solar-w").value),
-      house_watts: Number($("house-w").value),
-      battery_soc: Number($("battery").value),
-    });
+    await api("api/demo-permission", { allowed: button.dataset.allowed === "true" });
     await refresh();
   } catch (error) {
     setNotice(error.message);
@@ -512,12 +412,6 @@ $("policy").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const body = {
-    start_surplus_watts: Number(form.start_surplus_watts.value),
-    stop_surplus_watts: Number(form.stop_surplus_watts.value),
-    start_delay_seconds: Number(form.start_delay_seconds.value),
-    stop_delay_seconds: Number(form.stop_delay_seconds.value),
-    min_battery_soc: Number(form.min_battery_soc.value),
-    fleet_power_cap_watts: Number(form.fleet_power_cap_watts.value),
     shutdown_when_revoked: form.shutdown_when_revoked.checked,
     idle_before_shutdown_seconds: Number(form.idle_before_shutdown_seconds.value),
   };

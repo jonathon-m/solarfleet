@@ -24,24 +24,6 @@ def load_yaml(path: Path) -> dict:
     return data
 
 
-def _battery(value: object) -> float | None:
-    if value is None or value == "":
-        return None
-    number = float(value)
-    if number < 0:
-        return None
-    return number
-
-
-def _cap(value: object) -> float | None:
-    if value is None or value == "":
-        return None
-    number = float(value)
-    if number <= 0:
-        return None
-    return number
-
-
 @dataclass
 class OrchestratorSettings:
     listen_host: str = "127.0.0.1"
@@ -52,24 +34,15 @@ class OrchestratorSettings:
     assume_hold_met: bool = False
     expose_demo_token: bool = False
     allow_manual_readings: bool = False
-    start_surplus_watts: float = 800
-    stop_surplus_watts: float = 300
-    start_delay_seconds: float = 180
-    stop_delay_seconds: float = 120
-    min_battery_soc: float | None = 30
     shutdown_when_revoked: bool = False
     idle_before_shutdown_seconds: float = 300
-    fleet_power_cap_watts: float | None = None
     offline_after_seconds: float = 30
     state_file: str = "./var/fleet-state.json"
     wol_dry_run: bool = False
     start_loop: bool = True
     ha_base_url: str | None = None
     ha_token: str | None = None
-    solar_sensor: str | None = None
-    house_sensor: str | None = None
-    battery_sensor: str | None = None
-    grid_export_sensor: str | None = None
+    mining_allowed_sensor: str | None = None
     wallets: dict[str, str] = field(default_factory=dict)
     pools: dict[str, str] = field(default_factory=dict)
     reserve_cores: int = 1
@@ -85,10 +58,9 @@ class OrchestratorSettings:
     def from_mapping(cls, data: dict) -> OrchestratorSettings:
         known = {field.name for field in cls.__dataclass_fields__.values()}
         picked = {key: value for key, value in data.items() if key in known}
-        if "min_battery_soc" in picked:
-            picked["min_battery_soc"] = _battery(picked["min_battery_soc"])
-        if "fleet_power_cap_watts" in picked:
-            picked["fleet_power_cap_watts"] = _cap(picked["fleet_power_cap_watts"])
+        sensor = picked.get("mining_allowed_sensor")
+        if isinstance(sensor, str):
+            picked["mining_allowed_sensor"] = sensor.strip() or None
         return cls(**picked)
 
     @classmethod

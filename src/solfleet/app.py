@@ -27,20 +27,11 @@ logger = logging.getLogger("solfleet.http")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
-class ScenarioIn(BaseModel):
-    name: str
-    solar_watts: float | None = None
-    house_watts: float | None = None
-    battery_soc: float | None = None
+class DemoFlagIn(BaseModel):
+    allowed: bool
 
 
 class ThresholdIn(BaseModel):
-    start_surplus_watts: float | None = None
-    stop_surplus_watts: float | None = None
-    start_delay_seconds: float | None = None
-    stop_delay_seconds: float | None = None
-    min_battery_soc: float | None = None
-    fleet_power_cap_watts: float | None = None
     shutdown_when_revoked: bool | None = None
     idle_before_shutdown_seconds: float | None = None
 
@@ -193,20 +184,13 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True}
 
-    @app.post("/api/scenario")
-    async def scenario(body: ScenarioIn, request: Request):
+    @app.post("/api/demo-permission")
+    async def demo_permission(body: DemoFlagIn, request: Request):
         _require_dashboard(request, settings)
         try:
-            fleet.set_scenario(
-                body.name,
-                solar_watts=body.solar_watts,
-                house_watts=body.house_watts,
-                battery_soc=body.battery_soc,
-            )
+            fleet.set_mining_allowed(body.allowed)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
         fleet.tick()
         return fleet.overview()
 

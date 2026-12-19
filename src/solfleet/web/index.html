@@ -8,14 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=9">
+  <link rel="stylesheet" href="static/app.css?v=10">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
   <header class="top">
     <div class="brand">
       <p class="mark">Solfleet</p>
-      <p class="tag">Mine only the surplus</p>
+      <p class="tag">Mine only when the sensor allows it</p>
     </div>
     <div class="clock">
       <p id="clock">—</p>
@@ -27,17 +27,11 @@
   <p id="notice" class="notice" hidden></p>
 
   <main>
-    <section class="power" aria-label="Surplus">
+    <section class="power" aria-label="Mining permission">
       <article class="panel surplus-panel">
-        <p class="eyebrow" id="source">Waiting for readings</p>
+        <p class="eyebrow" id="source">Waiting for the sensor</p>
         <p class="surplus-figure" id="surplus-figure">—</p>
-        <p class="caption" id="surplus-caption">Surplus at the house</p>
-        <canvas id="chart" aria-label="Recent surplus"></canvas>
-        <dl class="mix" id="mix"></dl>
-        <div class="hold" id="hold" hidden>
-          <div class="hold-bar"><span id="hold-fill"></span></div>
-          <p id="hold-label"></p>
-        </div>
+        <p class="caption" id="surplus-caption">mining_allowed</p>
       </article>
       <article class="panel decision-panel">
         <p class="pill" id="pill">Starting</p>
@@ -47,20 +41,11 @@
       </article>
     </section>
 
-    <section class="controls" aria-label="Scenarios">
-      <div class="segment" id="scenarios">
-        <button type="button" data-scenario="sunny">Sunny</button>
-        <button type="button" data-scenario="cloudy">Cloudy</button>
-        <button type="button" data-scenario="night">Night</button>
-        <button type="button" data-scenario="low-battery">Low battery</button>
-        <button type="button" data-scenario="manual">Manual</button>
+    <section class="controls" aria-label="Demo permission">
+      <div class="segment" id="demo-flag">
+        <button type="button" data-allowed="true">Allow mining</button>
+        <button type="button" data-allowed="false">Stop mining</button>
       </div>
-      <form id="manual" hidden>
-        <label>Solar W <input id="solar-w" type="number" value="3200"></label>
-        <label>House W <input id="house-w" type="number" value="700"></label>
-        <label>Battery % <input id="battery" type="number" min="0" max="100" value="70"></label>
-        <button type="submit">Apply readings</button>
-      </form>
     </section>
 
     <section aria-label="Wallet balances">
@@ -114,17 +99,11 @@
     </details>
 
     <details class="panel thresholds">
-      <summary>Thresholds and availability cap</summary>
+      <summary>When permission ends</summary>
       <form id="policy">
-        <label>Start above W <input name="start_surplus_watts" type="number" required></label>
-        <label>Stop at or below W <input name="stop_surplus_watts" type="number" required></label>
-        <label>Start delay s <input name="start_delay_seconds" type="number" min="0" required></label>
-        <label>Stop delay s <input name="stop_delay_seconds" type="number" min="0" required></label>
-        <label>Battery floor % <input name="min_battery_soc" type="number" min="-1" max="100" title="Use -1 to ignore the battery"></label>
-        <label>Fleet cap W <input name="fleet_power_cap_watts" type="number" min="0" title="0 disables the cap"></label>
         <label class="check"><input name="shutdown_when_revoked" type="checkbox"> Shut down after permission is withdrawn</label>
         <label>Idle before shutdown s <input name="idle_before_shutdown_seconds" type="number" min="0"></label>
-        <button type="submit">Save thresholds</button>
+        <button type="submit">Save shutdown settings</button>
       </form>
     </details>
 
@@ -147,8 +126,8 @@
   </main>
 
   <footer>
-    <p>Electricity cost is not part of the workload choice. This page only decides whether surplus power may be used.</p>
+    <p>Electricity cost is not part of the workload choice. Mining follows the Home Assistant mining_allowed sensor.</p>
   </footer>
-  <script src="static/app.js?v=9"></script>
+  <script src="static/app.js?v=11"></script>
 </body>
 </html>
