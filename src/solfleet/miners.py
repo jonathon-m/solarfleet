@@ -263,7 +263,10 @@ class MinerSupervisor:
             except LaunchError as exc:
                 error = str(exc)
                 continue
-            self.miners[workload_id] = ManagedMiner(choice, argv)
+            try:
+                self.miners[workload_id] = ManagedMiner(choice, argv)
+            except OSError as exc:
+                error = f"Could not start {choice.miner}: {exc}"
         return error
 
     def stop_all(self) -> None:

@@ -12,7 +12,7 @@ python3 -m venv .venv
 .venv/bin/solfleet serve --config config/orchestrator.dev.yaml --host 127.0.0.1 --port 8741
 ```
 
-Open `http://127.0.0.1:8741`. The dev config includes a local token (`solfleet-dev`) and three projected machines so the selector is visible before any hardware is plugged in. The demo starts with mining allowed. Wake-on-LAN packets are recorded and not broadcast (`wol_dry_run`).
+Open `http://127.0.0.1:8741`. The dev config includes a local token (`solfleet-dev`) and three projected machines so the selector is visible before any hardware is plugged in. The demo starts with mining allowed. Wake-on-LAN packets are recorded and not broadcast (`wol_dry_run`). A wake attempt resends every 30 seconds and stops after 3 minutes if the machine stays offline.
 
 In another shell, a live controller can report in. It uses a simulated miner and does not contact a pool:
 

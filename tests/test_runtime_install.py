@@ -4,7 +4,12 @@ import tarfile
 from fastapi.testclient import TestClient
 
 from solfleet.app import create_app
-from solfleet.client_update import apply_update_bundle, build_update_bundle, ensure_login_password
+from solfleet.client_update import (
+    apply_update_bundle,
+    build_update_bundle,
+    ensure_login_password,
+    ensure_miner_paths,
+)
 from solfleet.config import OrchestratorSettings
 from solfleet.runtime_install import (
     _run,
@@ -210,6 +215,19 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.17"
+    assert version == "0.2.18"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()
+
+
+def test_update_records_a_miner_path_missing_from_an_older_machine_file(tmp_path):
+    path = tmp_path / "machine.yaml"
+    path.write_text(
+        "machine_id: rig-live\nminers:\n  xmrig: /usr/local/bin/xmrig\n  lolminer: /usr/local/bin/lolMiner\n",
+        encoding="utf-8",
+    )
+    assert ensure_miner_paths(path) is True
+    text = path.read_text(encoding="utf-8")
+    assert "srbminer: /usr/local/bin/SRBMiner-MULTI" in text
+    assert "xmrig: /usr/local/bin/xmrig" in text
+    assert ensure_miner_paths(path) is False

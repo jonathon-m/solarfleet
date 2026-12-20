@@ -93,14 +93,31 @@ class HttpTransport:
             logger.warning("status report did not reach the orchestrator")
 
 
+MINER_BINARIES = {
+    "xmrig": "/usr/local/bin/xmrig",
+    "lolminer": "/usr/local/bin/lolMiner",
+    "srbminer": "/usr/local/bin/SRBMiner-MULTI",
+}
+
+
+def miner_binary(settings: ClientSettings, name: str) -> str:
+    """Return the miner path. An older machine.yaml may omit a miner added later."""
+    configured = settings.miner_binaries.get(name)
+    if configured:
+        return configured
+    default = MINER_BINARIES.get(name)
+    if default and Path(default).is_file():
+        return default
+    found = shutil.which(Path(default).name if default else name)
+    return found or default or name
+
+
 def installed_miners(settings: ClientSettings) -> set[str]:
     if settings.simulate:
         return {"xmrig", "lolminer", "srbminer"}
     found: set[str] = set()
-    defaults = {"xmrig": "xmrig", "lolminer": "lolMiner", "srbminer": "SRBMiner-MULTI"}
-    for name, default in defaults.items():
-        configured = settings.miner_binaries.get(name)
-        path = configured or shutil.which(default)
+    for name in MINER_BINARIES:
+        path = miner_binary(settings, name)
         if path and Path(path).exists() and os_access(path):
             found.add(name)
     return found
@@ -172,7 +189,7 @@ class Controller:
         return read_cpu_temperature(), read_gpu_temperatures()
 
     def _argv(self, choice):
-        binary = self.settings.miner_binaries.get(choice.miner, choice.miner)
+        binary = miner_binary(self.settings, choice.miner)
         return argv_for(
             choice,
             simulate=self.settings.simulate,
@@ -344,6 +361,10 @@ class Controller:
                 self.supervisor.stop_all()
                 self.state = "error"
                 self.last_error = "Controller step failed. Miners were stopped."
+                try:
+                    self.transport.report(self.status())
+                except Exception:
+                    logger.warning("could not report the controller error")
             wait = max(1.0, float(self.settings.poll_interval_seconds))
             deadline = self.verdict.lease_expires_at if self.verdict.allowed else None
             slept = 0.0

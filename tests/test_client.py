@@ -159,3 +159,46 @@ def test_client_does_not_power_off_when_shutdown_is_disabled():
     )
     assert controller.step() == "shutdown"
     assert "not configured to power off" in (controller.last_error or "")
+
+
+def test_older_machine_yaml_launches_the_installed_srbminer(tmp_path, monkeypatch):
+    from solfleet import client
+    from solfleet.client import installed_miners, miner_binary
+
+    binary = tmp_path / "SRBMiner-MULTI"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    binary.chmod(0o755)
+    monkeypatch.setitem(client.MINER_BINARIES, "srbminer", str(binary))
+    settings = _settings()
+    settings.simulate = False
+    settings.miner_binaries = {
+        "xmrig": "/usr/local/bin/xmrig",
+        "lolminer": "/usr/local/bin/lolMiner",
+    }
+    assert miner_binary(settings, "srbminer") == str(binary)
+    assert "srbminer" in installed_miners(settings)
+
+
+def test_missing_miner_binary_is_reported_instead_of_crashing():
+    from solfleet.miners import MinerSupervisor
+    from solfleet.models import WorkloadChoice
+
+    choice = WorkloadChoice(
+        workload_id="ravencoin-kawpow",
+        coin="RVN",
+        coin_name="Ravencoin",
+        algorithm="KawPow",
+        miner="srbminer",
+        device_class="nvidia",
+        hashrate=1,
+        hashrate_unit="MH/s",
+        score_usd_per_day=1,
+        estimated_draw_watts=100,
+        devices_label="GPU 0",
+        using_default_estimate=True,
+        reason="test",
+        device_indices=[0],
+    )
+    error = MinerSupervisor().reconcile([choice], lambda _choice: ["srbminer-not-installed"])
+    assert error is not None
+    assert "Could not start srbminer" in error

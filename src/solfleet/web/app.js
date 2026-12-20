@@ -308,7 +308,7 @@ function renderMachine(machine) {
         button.disabled = true;
         button.title = "Already online.";
       } else {
-        button.title = "Send a Wake-on-LAN packet.";
+        button.title = "Send Wake-on-LAN packets for up to 3 minutes.";
       }
     }
     if (action === "shutdown") {

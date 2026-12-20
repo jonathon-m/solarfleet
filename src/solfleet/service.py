@@ -29,6 +29,9 @@ from solfleet.provisioning import (
 from solfleet.selection import select_workloads
 from solfleet.wol import canonical_mac, send_magic_packet
 
+WAKE_RETRY_SECONDS = 30
+WAKE_TIMEOUT_SECONDS = 180
+
 logger = logging.getLogger("solfleet.orchestrator")
 
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
@@ -87,6 +90,9 @@ class FleetService:
         self._seen_policy = False
         self._last_allowed = False
         self._wol_at: dict[str, float] = {}
+        self._wol_until: dict[str, float] = {}
+        self._wol_operator: set[str] = set()
+        self._wol_gave_up: set[str] = set()
         self._ha_cache: Readings | None = None
         self._ha_cache_at = 0.0
         self._load()
@@ -212,7 +218,7 @@ class FleetService:
         machine = self._require(machine_id)
         if not machine.mac:
             raise ValueError("This machine has no MAC address, so it cannot be woken.")
-        self._send_wol(machine, operator=True)
+        self._begin_wake(machine, time.monotonic(), operator=True)
         if machine.origin == "demo":
             machine.force_offline = False
             machine.last_seen = utcnow()
@@ -538,17 +544,62 @@ class FleetService:
 
     def _maybe_wake(self, now_m: float) -> None:
         for machine in self.machines.values():
+            machine_id = machine.machine_id
+            if self._online(machine):
+                self._clear_wake(machine_id)
+                continue
+            until = self._wol_until.get(machine_id)
+            if until is not None:
+                if now_m >= until:
+                    self._wol_until.pop(machine_id, None)
+                    self._wol_operator.discard(machine_id)
+                    self._wol_gave_up.add(machine_id)
+                    self.log(
+                        f"Wake-on-LAN for {machine.name} timed out. The machine did not come online."
+                    )
+                    continue
+                if machine_id not in self._wol_operator and not (
+                    machine.wake_on_permit
+                    and self._wants(machine)
+                    and machine_id in self._fitting_ids()
+                ):
+                    self._clear_wake(machine_id)
+                    continue
+                last = self._wol_at.get(machine_id, 0)
+                if now_m - last < WAKE_RETRY_SECONDS:
+                    continue
+                self._send_wol(machine, operator=machine_id in self._wol_operator)
+                self._wol_at[machine_id] = now_m
+                continue
+            if machine_id in self._wol_gave_up:
+                if not (
+                    machine.wake_on_permit
+                    and self._wants(machine)
+                    and machine_id in self._fitting_ids()
+                ):
+                    self._wol_gave_up.discard(machine_id)
+                continue
             if not machine.wake_on_permit or not machine.mac:
                 continue
-            if not (self._wants(machine) and machine.machine_id in self._fitting_ids()):
+            if not (self._wants(machine) and machine_id in self._fitting_ids()):
                 continue
-            if self._online(machine):
-                continue
-            last = self._wol_at.get(machine.machine_id, 0)
-            if now_m - last < 30:
-                continue
-            self._send_wol(machine, operator=False)
-            self._wol_at[machine.machine_id] = now_m
+            self._begin_wake(machine, now_m, operator=False)
+
+    def _begin_wake(self, machine: Machine, now_m: float, *, operator: bool) -> None:
+        self._send_wol(machine, operator=operator)
+        self._wol_at[machine.machine_id] = now_m
+        self._wol_until[machine.machine_id] = now_m + WAKE_TIMEOUT_SECONDS
+        self._wol_gave_up.discard(machine.machine_id)
+        if operator:
+            self._wol_operator.add(machine.machine_id)
+        else:
+            self._wol_operator.discard(machine.machine_id)
+
+    def _clear_wake(self, machine_id: str) -> None:
+        self._wol_at.pop(machine_id, None)
+        self._wol_until.pop(machine_id, None)
+        self._wol_operator.discard(machine_id)
+        self._wol_gave_up.discard(machine_id)
 
     def _send_wol(self, machine: Machine, *, operator: bool) -> None:
         send_magic_packet(

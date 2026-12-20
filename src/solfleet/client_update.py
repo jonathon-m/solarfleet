@@ -12,6 +12,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from solfleet import __version__
+from solfleet.client import MINER_BINARIES
 
 SCRIPTS = {
     "solfleet-install-miners": 0o755,
@@ -138,6 +139,28 @@ def ensure_login_password(
     stamp.chmod(0o600)
 
 
+def ensure_miner_paths(path: Path) -> bool:
+    """Record miner paths that an older machine.yaml does not list yet."""
+    import yaml
+
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        return False
+    miners = data.get("miners")
+    if not isinstance(miners, dict):
+        miners = {}
+    changed = False
+    for name, binary in MINER_BINARIES.items():
+        if not miners.get(name):
+            miners[name] = binary
+            changed = True
+    if not changed:
+        return False
+    data["miners"] = miners
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     del argv
     if hasattr(os, "geteuid") and os.geteuid() != 0:
@@ -158,6 +181,11 @@ def main(argv: list[str] | None = None) -> int:
     subprocess.run(["/opt/solfleet/venv/bin/pip", "install", "--upgrade", "/opt/solfleet-src"], check=True)
     subprocess.run(["systemctl", "daemon-reload"], check=False)
     subprocess.run(["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service"], check=False)
+    try:
+        ensure_miner_paths(Path("/etc/solfleet/machine.yaml"))
+    except (OSError, ValueError):
+        pass
+    subprocess.run(["/usr/local/sbin/solfleet-install-miners"], check=False)
     subprocess.run(["systemctl", "restart", "solfleet-miner.service"], check=False)
     try:
         ensure_login_password()
