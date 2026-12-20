@@ -335,17 +335,21 @@ function renderMachine(machine) {
 function render(data) {
   const readings = data.readings;
   const policy = data.policy;
-  $("source").textContent = readings.sensor || readings.source;
-  $("surplus-figure").textContent = readings.mining_allowed === true ? "On" : readings.mining_allowed === false ? "Off" : "—";
-  $("surplus-caption").textContent = readings.state
-    ? "Sensor state " + readings.state
-    : "No mining_allowed reading";
   const thresholds = data.controls.thresholds;
 
+  const status = $("mine-status");
   const pill = $("pill");
-  pill.className = "pill " + (policy.allowed ? "on" : "off");
-  pill.textContent = policy.allowed ? "Permitted" : "Off";
-  $("reason").textContent = policy.reason;
+  if (policy.allowed) {
+    status.className = "mine-status on";
+    pill.textContent = "Mining permitted";
+  } else if (readings.mining_allowed === false) {
+    status.className = "mine-status off";
+    pill.textContent = "Mining off";
+  } else {
+    status.className = "mine-status wait";
+    pill.textContent = "Sensor unavailable";
+  }
+  status.title = policy.reason || "";
   orchestratorUrl = data.orchestrator_url || "";
   showFlashAddresses();
 
