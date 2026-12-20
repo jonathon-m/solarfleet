@@ -186,7 +186,11 @@ def main(argv: list[str] | None = None) -> int:
     if not Path("/opt/solfleet/venv/bin/solfleet").is_file():
         raise RuntimeError("The controller update did not install /opt/solfleet/venv/bin/solfleet.")
     subprocess.run(["systemctl", "daemon-reload"], check=False)
-    subprocess.run(["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service"], check=False)
+    subprocess.run(
+        ["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service", "solfleet-wol.service"],
+        check=False,
+    )
+    subprocess.run(["systemctl", "restart", "solfleet-wol.service"], check=False)
     try:
         ensure_miner_paths(Path("/etc/solfleet/machine.yaml"))
     except (OSError, ValueError):

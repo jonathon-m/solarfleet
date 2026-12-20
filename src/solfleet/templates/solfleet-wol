@@ -1,15 +1,38 @@
 #!/bin/bash
-# Enable Wake-on-LAN on physical Ethernet interfaces. A missing ethtool
-# or a wireless device that rejects the flag is not a failure.
+# Enable Wake-on-LAN magic packets on physical Ethernet.
+# ethtool sets the NIC now. NetworkManager stores the same choice on the
+# connection, because it otherwise puts the NIC back to its own default.
 set -u
+
+enable_iface() {
+  local name=$1
+  [[ -n "$name" && "$name" != "lo" ]] || return 0
+  [[ -e "/sys/class/net/$name/device" ]] || return 0
+  ethtool -s "$name" wol g || true
+}
+
+enable_network_manager() {
+  command -v nmcli >/dev/null 2>&1 || return 0
+  nmcli -t --escape no -f UUID,TYPE connection show 2>/dev/null | while IFS=: read -r uuid type; do
+    [[ "$type" == "802-3-ethernet" || "$type" == "ethernet" ]] || continue
+    [[ -n "$uuid" ]] || continue
+    nmcli connection modify uuid "$uuid" 802-3-ethernet.wake-on-lan magic || true
+  done
+  nmcli -t --escape no -f DEVICE,TYPE device status 2>/dev/null | while IFS=: read -r device type; do
+    [[ "$type" == "ethernet" ]] || continue
+    [[ -n "$device" && "$device" != "--" ]] || continue
+    nmcli device reapply "$device" || true
+    enable_iface "$device"
+  done
+}
+
 if [[ $# -ge 1 ]]; then
-  ethtool -s "$1" wol g || true
+  enable_iface "$1"
   exit 0
 fi
+
+enable_network_manager
 for path in /sys/class/net/*; do
-  name=$(basename "$path")
-  [[ "$name" == "lo" ]] && continue
-  [[ -e "$path/device" ]] || continue
-  ethtool -s "$name" wol g || true
+  enable_iface "$(basename "$path")"
 done
 exit 0

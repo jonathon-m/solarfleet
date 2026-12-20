@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.19"',
+                'version = "0.2.20"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -637,7 +637,7 @@ The controller runs as `ssmf`, not as root. The only root command it may run is 
 
 ## 6. Wake-on-LAN persistence
 
-`provision.sh` installs a boot service and a udev rule that run `ethtool -s <iface> wol g` on physical interfaces. Check after reboot:
+`provision.sh` installs a boot service and a udev rule that enable Wake-on-LAN magic packets on physical Ethernet. The service runs `ethtool -s <iface> wol g`. When NetworkManager is present, it also runs `nmcli connection modify` so each wired connection keeps `802-3-ethernet.wake-on-lan magic`. Check after reboot:
 
 ```
 sudo ethtool <interface> | grep Wake
