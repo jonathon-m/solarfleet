@@ -183,6 +183,6 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.11"
+    assert version == "0.2.12"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()

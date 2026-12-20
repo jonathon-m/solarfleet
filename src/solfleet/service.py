@@ -121,6 +121,7 @@ class FleetService:
         )
         self._mark_demo_seen()
         self._update_shutdown_timers(now_m)
+        self._finish_forced_shutdowns()
         self._maybe_wake(now_m)
         self._record_sample()
         self._log_policy()
@@ -237,6 +238,8 @@ class FleetService:
             machine.origin = "client"
             machine.force_offline = False
             self._save()
+        if machine.shutdown_forced and not self._online(machine):
+            machine.shutdown_forced = False
         machine.last_seen = utcnow()
         machine.payload = payload
         name = payload.get("name")
@@ -510,6 +513,12 @@ class FleetService:
         for machine in self.machines.values():
             if machine.origin == "demo" and not machine.force_offline:
                 machine.last_seen = now
+
+    def _finish_forced_shutdowns(self) -> None:
+        """A shut-down request ends once the machine has gone offline."""
+        for machine in self.machines.values():
+            if machine.shutdown_forced and not self._online(machine):
+                machine.shutdown_forced = False
 
     def _update_shutdown_timers(self, now_m: float) -> None:
         for machine in self.machines.values():
