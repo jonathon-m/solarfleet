@@ -2,7 +2,7 @@
 Description=Update the Solfleet controller from the orchestrator
 After=network-online.target
 Wants=network-online.target
-Before=solfleet-runtime.service solfleet-miner.service
+Before=solfleet-runtime.service
 
 [Service]
 Type=oneshot

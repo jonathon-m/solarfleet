@@ -158,6 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     subprocess.run(["/opt/solfleet/venv/bin/pip", "install", "--upgrade", "/opt/solfleet-src"], check=True)
     subprocess.run(["systemctl", "daemon-reload"], check=False)
     subprocess.run(["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service"], check=False)
+    subprocess.run(["systemctl", "restart", "solfleet-miner.service"], check=False)
     try:
         ensure_login_password()
     except (OSError, subprocess.CalledProcessError):

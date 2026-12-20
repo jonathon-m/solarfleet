@@ -112,6 +112,7 @@ class Controller:
         self._shutdown_sent = False
         if self.inventory is None and self.inventory_error is None:
             self._load_inventory()
+        self._inventory_locked = inventory is not None
 
     def _load_inventory(self) -> None:
         try:
@@ -119,10 +120,19 @@ class Controller:
                 self.inventory = load_fixture(self.settings.fixture)
             else:
                 self.inventory = detect_hardware()
+            self.inventory_error = None
         except (InventoryError, KeyError, OSError) as exc:
             self.inventory = None
             self.inventory_error = str(exc)
             self.last_error = str(exc)
+
+    def _refresh_inventory(self) -> None:
+        previous = self.inventory
+        previous_error = self.inventory_error
+        self._load_inventory()
+        if self.inventory is None and previous is not None:
+            self.inventory = previous
+            self.inventory_error = previous_error
 
     def _temps(self) -> tuple[float | None, list[float]]:
         if self.settings.simulate:
@@ -159,6 +169,10 @@ class Controller:
 
     def step(self) -> str:
         now = self.clock()
+        if not self.settings.simulate and not self.settings.fixture:
+            self.installed = installed_miners(self.settings)
+            if not self._inventory_locked:
+                self._refresh_inventory()
         if self.inventory is not None:
             self.transport.report(self.status())
         ok, payload = self.transport.fetch()
