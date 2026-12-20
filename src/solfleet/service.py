@@ -602,19 +602,26 @@ class FleetService:
         self._wol_gave_up.discard(machine_id)
 
     def _send_wol(self, machine: Machine, *, operator: bool) -> None:
-        send_magic_packet(
-            machine.mac or "",
-            machine.broadcast,
-            machine.port,
-            dry_run=self.settings.wol_dry_run,
-        )
+        try:
+            destinations = send_magic_packet(
+                machine.mac or "",
+                machine.broadcast,
+                machine.port,
+                dry_run=self.settings.wol_dry_run,
+            )
+        except OSError as exc:
+            self.log(f"Wake-on-LAN for {machine.name} failed. {exc}", "error")
+            if operator:
+                raise ValueError(str(exc)) from exc
+            return
+        where = ", ".join(destinations) if destinations else machine.broadcast
         if self.settings.wol_dry_run:
             message = (
-                f"Recorded a Wake-on-LAN packet for {machine.name} ({machine.mac}). "
+                f"Recorded a Wake-on-LAN packet for {machine.name} ({machine.mac}) via {where}. "
                 "It was not put on the network because wol_dry_run is on."
             )
         else:
-            message = f"Sent a Wake-on-LAN packet to {machine.name} ({machine.mac})."
+            message = f"Sent a Wake-on-LAN packet to {machine.name} ({machine.mac}) via {where}."
         if operator and not (self._wants(machine) and machine.machine_id in self._fitting_ids()):
             message += " Mining permission is off, so the machine should boot and stay idle."
         self.log(message)

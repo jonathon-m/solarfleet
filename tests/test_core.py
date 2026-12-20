@@ -250,3 +250,16 @@ def test_magic_packet_layout():
     packet = build_magic_packet("01:02:03:04:05:06")
     assert packet[:6] == b"\xff" * 6
     assert packet[6:] == bytes.fromhex("010203040506") * 16
+
+
+def test_wake_uses_each_lan_broadcast(monkeypatch):
+    from solfleet import wol
+
+    monkeypatch.setattr(
+        wol,
+        "lan_broadcasts",
+        lambda root=None: [("enp1s0", "192.168.1.20", "192.168.1.255")],
+    )
+    assert wol.wake_targets() == [("192.168.1.20", "192.168.1.255")]
+    assert wol.wake_targets("10.0.0.255") == [(None, "10.0.0.255")]
+    assert wol.directed_broadcast("192.168.4.20", "255.255.255.0") == "192.168.4.255"
