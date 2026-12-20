@@ -221,8 +221,14 @@ def _save(path: Path, stamp: dict) -> None:
 
 
 def _run(argv: list[str]) -> str:
-    completed = subprocess.run(argv, capture_output=True, text=True, check=False)
-    if completed.returncode != 0 and argv[:1] != ["nvidia-smi"] and argv[:1] != ["clinfo"] and argv[:1] != ["rocm-smi"]:
+    probe = argv[:1] in (["nvidia-smi"], ["clinfo"], ["rocm-smi"])
+    try:
+        completed = subprocess.run(argv, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        if probe:
+            return ""
+        raise RuntimeInstallError(f"{argv[0]} is not installed.")
+    if completed.returncode != 0 and not probe:
         detail = (completed.stderr or completed.stdout or "").strip()
         raise RuntimeInstallError(detail or f"{argv[0]} failed.")
     return completed.stdout or ""

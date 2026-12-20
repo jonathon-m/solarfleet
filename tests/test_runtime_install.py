@@ -7,6 +7,7 @@ from solfleet.app import create_app
 from solfleet.client_update import apply_update_bundle, build_update_bundle, ensure_login_password
 from solfleet.config import OrchestratorSettings
 from solfleet.runtime_install import (
+    _run,
     amd_runtime_ok,
     install_runtime,
     newest_amd_version,
@@ -67,6 +68,32 @@ def test_missing_nvidia_runtime_installs_the_driver_and_reboots_once(tmp_path):
         stamp_path=tmp_path / "stamp.json",
     )
     assert ["systemctl", "reboot"] not in calls
+
+
+def test_missing_nvidia_smi_does_not_stop_the_runtime_install(tmp_path, monkeypatch):
+    def missing(argv, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", argv[0])
+
+    monkeypatch.setattr("solfleet.runtime_install.subprocess.run", missing)
+    assert _run(["nvidia-smi", "--query-gpu=index", "--format=csv,noheader"]) == ""
+    assert _run(["clinfo"]) == ""
+    assert _run(["rocm-smi", "--showproductname"]) == ""
+    calls = []
+
+    def run(argv):
+        calls.append(argv)
+        if argv[0] == "nvidia-smi":
+            return _run(argv)
+        return ""
+
+    install_runtime(
+        lspci="01:00.0 VGA compatible controller: NVIDIA Corporation GP106 [GeForce GTX 1060 6GB] (rev a1)\n",
+        run=run,
+        download=lambda url: b"",
+        stamp_path=tmp_path / "stamp.json",
+        reboot=False,
+    )
+    assert ["ubuntu-drivers", "install", "--gpgpu", "nvidia:580-server"] in calls
 
 
 def test_gtx_1060_gets_the_580_proprietary_driver(tmp_path):
@@ -183,6 +210,6 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.15"
+    assert version == "0.2.16"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()

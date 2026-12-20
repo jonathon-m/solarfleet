@@ -59,10 +59,10 @@ systemctl restart solfleet-wol.service || true
 systemctl enable solfleet-update.service
 systemctl enable solfleet-runtime.service
 systemctl enable solfleet-miners.service
-/usr/local/sbin/solfleet-install-miners
-/usr/local/sbin/solfleet-install-runtime || true
 systemctl enable solfleet-miner.service
 systemctl restart solfleet-miner.service
+/usr/local/sbin/solfleet-install-miners || true
+/usr/local/sbin/solfleet-install-runtime || true
 
 echo
 echo "Solfleet controller is installed and will start on every boot."
