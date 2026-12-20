@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.10"',
+                'version = "0.2.11"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -422,14 +422,12 @@ def build_plan(
         keys = [generate_ed25519_keypair(out, f"solfleet-{machine_id}")]
         generated_key = True
 
-    import secrets
-
-    password = secrets.token_urlsafe(12)
+    password = admin_user
     password_path = out / "initial-admin-password.txt"
     _write(
         password_path,
-        "Console password for the Ubuntu login user on this machine.\n"
-        "SSH password login is disabled. Change this password after the first login.\n"
+        "Console login for the Ubuntu user on this machine.\n"
+        "The password is the same as the username. SSH password login is disabled.\n"
         f"username: {admin_user}\n"
         f"password: {password}\n",
         0o600,
@@ -613,7 +611,7 @@ Download the ISO from ubuntu.com and check its published checksum.
 {install_steps}
 
 {key_note}
-The console password was written to `initial-admin-password.txt` and is not repeated here.
+The console password is the login username, `{admin_user}`. It is also written to `initial-admin-password.txt`.
 
 ## 4. Secrets
 

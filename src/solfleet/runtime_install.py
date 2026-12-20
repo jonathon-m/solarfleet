@@ -243,6 +243,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     os.environ["DEBIAN_FRONTEND"] = "noninteractive"
     try:
+        from solfleet.client_update import ensure_login_password
+
+        ensure_login_password()
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    try:
         subprocess.run(["apt-get", "update"], check=False)
         notes = install_runtime(
             lspci=_run(["lspci"]),

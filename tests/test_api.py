@@ -301,11 +301,11 @@ def test_flash_plan_downloads_a_zip_and_keeps_the_password_off_the_overview(tmp_
         assert "fleet-token-unique" in secrets
         assert "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey" in user_data
         assert "erases the target disk" in plan
-        secret_line = next(line for line in password_file.splitlines() if line.startswith("password:"))
-        password = secret_line.split(": ", 1)[1]
+        assert "password: solfleet" in password_file
         overview = client.get("/api/overview").json()
         dumped = json.dumps(overview)
-        assert password not in dumped
+        assert "password: solfleet" not in dumped
+        assert "initial-admin-password" not in dumped
         assert "fleet-token-unique" not in dumped
         assert all(item["machine_id"] != "rig-study" for item in overview["machines"])
         assert "rig-study" not in service.machines

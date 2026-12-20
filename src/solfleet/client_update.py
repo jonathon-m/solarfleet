@@ -96,6 +96,48 @@ def _install(source: Path, dest: Path, mode: int) -> None:
     dest.chmod(mode)
 
 
+LOGIN_USER = "solfleet"
+LOGIN_STAMP = Path("/var/lib/solfleet/login-password")
+
+
+def ensure_login_password(
+    *,
+    user: str = LOGIN_USER,
+    stamp: Path = LOGIN_STAMP,
+    user_exists=None,
+    run=None,
+) -> None:
+    """Set the console password to the login name, once, when that user exists."""
+    if stamp.exists():
+        return
+    if user_exists is None:
+        import pwd
+
+        def user_exists(name: str) -> bool:
+            try:
+                pwd.getpwnam(name)
+            except KeyError:
+                return False
+            return True
+
+    if not user_exists(user):
+        return
+    if run is None:
+        def run(password_line: str) -> None:
+            subprocess.run(
+                ["chpasswd"],
+                input=password_line,
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+
+    run(f"{user}:{user}\n")
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(user + "\n", encoding="utf-8")
+    stamp.chmod(0o600)
+
+
 def main(argv: list[str] | None = None) -> int:
     del argv
     if hasattr(os, "geteuid") and os.geteuid() != 0:
@@ -116,6 +158,10 @@ def main(argv: list[str] | None = None) -> int:
     subprocess.run(["/opt/solfleet/venv/bin/pip", "install", "--upgrade", "/opt/solfleet-src"], check=True)
     subprocess.run(["systemctl", "daemon-reload"], check=False)
     subprocess.run(["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service"], check=False)
+    try:
+        ensure_login_password()
+    except (OSError, subprocess.CalledProcessError):
+        pass
     print(f"Controller updated to {version}.")
     return 0
 

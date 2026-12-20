@@ -4,7 +4,7 @@ import tarfile
 from fastapi.testclient import TestClient
 
 from solfleet.app import create_app
-from solfleet.client_update import apply_update_bundle, build_update_bundle
+from solfleet.client_update import apply_update_bundle, build_update_bundle, ensure_login_password
 from solfleet.config import OrchestratorSettings
 from solfleet.runtime_install import (
     amd_runtime_ok,
@@ -142,6 +142,24 @@ def test_ready_runtime_is_left_alone(tmp_path):
     assert all(call[0] == "nvidia-smi" for call in calls)
 
 
+def test_login_password_is_set_to_the_username_once(tmp_path):
+    calls = []
+    stamp = tmp_path / "login-password"
+
+    ensure_login_password(
+        stamp=stamp,
+        user_exists=lambda name: name == "solfleet",
+        run=calls.append,
+    )
+    ensure_login_password(
+        stamp=stamp,
+        user_exists=lambda name: name == "solfleet",
+        run=calls.append,
+    )
+    assert calls == ["solfleet:solfleet\n"]
+    assert stamp.read_text(encoding="utf-8") == "solfleet\n"
+
+
 def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installer(tmp_path):
     settings = OrchestratorSettings(
         token="fleet-token-unique",
@@ -165,6 +183,6 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.10"
+    assert version == "0.2.11"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()
