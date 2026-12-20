@@ -203,8 +203,8 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
                 "hardware": {
                     "cpu": True,
                     "gpus": [
-                        {"vendor": "nvidia", "runtime_ok": True},
-                        {"vendor": "intel", "runtime_ok": True},
+                        {"vendor": "nvidia", "runtime_ok": True, "memory_mb": 12282},
+                        {"vendor": "intel", "runtime_ok": True, "memory_mb": 12282},
                     ],
                 },
             },
@@ -214,6 +214,7 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
         assert gpu["config"]["wallets"]["RVN"] == rvn
         assert "ERG" not in gpu["config"]["wallets"]
         assert "ERG" in gpu["config"]["missing_wallets"]
+        assert "ALPH" in gpu["config"]["missing_wallets"]
 
         client.post(
             "/api/v1/machines/rig-dark/status",
@@ -289,6 +290,7 @@ def test_addon_options_keep_only_the_mining_sensor(tmp_path):
     assert mapped["reserve_cores"] == 0
     assert mapped["client_poll_seconds"] == 20
     assert mapped["pools"]["ERG"] == "erg.2miners.com:8888"
+    assert mapped["pools"]["ALPH"] == "au.alephium.herominers.com:1220"
 
 
 def test_flash_plan_downloads_a_zip_and_keeps_the_password_off_the_overview(tmp_path):

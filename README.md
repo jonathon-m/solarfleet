@@ -43,7 +43,7 @@ solfleet flash plan \
 
 Read `build/rig-shed/FLASH_PLAN.md` before booting anything. The autoinstall seed erases the target disk. The path that keeps an existing Ubuntu install is `sudo bash payload/provision.sh`.
 
-That script creates an unprivileged `ssmf` user, installs the controller, downloads XMRig 6.27.0 and lolMiner 1.98a after checking their checksums, enables Wake-on-LAN across reboots, and starts the systemd service. The service comes up idle. A later boot installs a miner only when its file is missing or does not match the pin. The only root command `ssmf` may run is `/usr/local/sbin/solfleet-shutdown`.
+That script creates an unprivileged `ssmf` user, installs the controller, downloads XMRig 6.27.0, lolMiner 1.98a, and SRBMiner-MULTI 3.9.9 after checking their checksums, enables Wake-on-LAN across reboots, and starts the systemd service. The service comes up idle. A later boot installs a miner only when its file is missing or does not match the pin. The only root command `ssmf` may run is `/usr/local/sbin/solfleet-shutdown`.
 
 The published builds are x86_64. On boot the PC installs the GPU runtime itself: the NVIDIA compute driver when an NVIDIA card is present, and the AMD OpenCL runtime when an AMD card is present. A GTX 750, GTX 900, GTX 10-series, or Titan V gets the proprietary 580 driver, which is the last branch those cards can use. It reboots if the new driver needs that. A GPU that still has no runtime after that attempt is reported and left idle.
 
@@ -57,7 +57,7 @@ solfleet doctor --config /etc/solfleet/machine.yaml
 
 ### Home Assistant add-on
 
-Add this repository in the add-on store: Settings → Add-ons → Add-on store → ⋮ → Repositories → `https://github.com/jonathon-m/solarfleet`. Install **Solfleet** from that list. Set `mining_allowed_sensor`, the Monero, Ravencoin, and Ergo wallets, and the fleet token. Leave the token blank to have one written to `/data/solfleet-token` on first start. A discovered PC receives only the wallets its CPU or GPUs can use, plus the pools and client options saved in the app.
+Add this repository in the add-on store: Settings → Add-ons → Add-on store → ⋮ → Repositories → `https://github.com/jonathon-m/solarfleet`. Install **Solfleet** from that list. Set `mining_allowed_sensor`, the Monero, Ravencoin, Ergo, and Alephium wallets, and the fleet token. Leave the token blank to have one written to `/data/solfleet-token` on first start. A discovered PC receives only the wallets its CPU or GPUs can use, plus the pools and client options saved in the app.
 
 The repository is private. A fine-grained personal access token with Contents: Read-only on this repository only is enough. Add `https://YOUR_GITHUB_USERNAME:YOUR_TOKEN@github.com/jonathon-m/solarfleet.git`. Home Assistant stores that token. A classic token with organisation access is broader than this needs. If the repository is made public, the plain URL is enough. Wallet addresses and the fleet token are not in the repository.
 
@@ -65,7 +65,7 @@ Open the Solfleet panel and use **Flash a PC**. Enter the machine name. The inst
 
 `solfleet flash stage-addon --out ./dist/solfleet-addon` remains a way to copy a local add-on folder when the store cannot reach GitHub.
 
-The panel shows the current hashrate of machines that are mining, grouped by coin. Wallet balances stay available in Home Assistant as `sensor.solfleet_ravencoin_wallet`, `sensor.solfleet_ergo_wallet`, `sensor.solfleet_monero_wallet`, and a matching `_unpaid` sensor for each coin. Ravencoin and Ergo balances come from the public chain. Monero does not publish a balance for an address. The address itself is not sent.
+The panel shows the current hashrate of machines that are mining, grouped by coin. Wallet balances stay available in Home Assistant as `sensor.solfleet_ravencoin_wallet`, `sensor.solfleet_ergo_wallet`, `sensor.solfleet_alephium_wallet`, `sensor.solfleet_monero_wallet`, and a matching `_unpaid` sensor for each coin. Ravencoin, Ergo, and Alephium balances come from the public chain. Monero does not publish a balance for an address. The address itself is not sent.
 
 Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. The panel is served on port 8741. Point `mining_allowed_sensor` at one entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. Any other state, including a missing sensor, keeps mining off.
 
@@ -79,11 +79,11 @@ Revoking permission stops the miner. If `shutdown_when_revoked` is on, the orche
 
 ## Workload choice
 
-On each permitted poll the PC inventories CPU, memory, NVIDIA (`nvidia-smi`), and AMD (`lspci` plus `rocm-smi`). It ranks installed miners by estimated hashrate times a reward rate from `src/solfleet/data/catalog.json`. That file is an illustrative table dated 2026-12-01, not a live pool quote. Replace it when you have figures you trust. There is no field for electricity price, and the score function does not accept one.
+On each permitted poll the PC inventories CPU, memory, NVIDIA (`nvidia-smi`), and AMD (`lspci` plus `rocm-smi`). It ranks installed miners by estimated hashrate times a reward rate from `src/solfleet/data/catalog.json`. That file is an illustrative table dated 2026-12-20, not a live pool quote. Replace it when you have figures you trust. There is no field for electricity price, and the score function does not accept one. A GPU mines a coin only when it reports enough memory: 4000 MiB for Alephium, 6144 MiB for Ravencoin, and 8000 MiB for Ergo.
 
 CPU and GPU can run together when both add reward and fit the machine's watt budget. The budget is the machine's `nominal_watts` from the orchestrator. It drops workloads that do not fit. It does not penalise a workload for using more of the budget.
 
-With the shipped table, a Ryzen 5 5600 mines Monero RandomX, an RTX 4070 prefers Ravencoin KawPow, and an RX 6600 prefers Ergo Autolykos2. Those picks move if you edit the reward rates.
+With the shipped table, a Ryzen 5 5600 mines Monero RandomX, an RTX 4070 prefers Ravencoin KawPow, an RX 6600 prefers Ergo Autolykos2, and a 4 GB card mines Alephium. Those picks move if you edit the reward rates.
 
 Temperature limits default to 90°C on the CPU and 83°C on a GPU. Crossing a limit pauses that device until it falls back under the limit by the resume margin. A missing sensor does not invent a temperature and does not block mining.
 

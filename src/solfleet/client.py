@@ -95,9 +95,9 @@ class HttpTransport:
 
 def installed_miners(settings: ClientSettings) -> set[str]:
     if settings.simulate:
-        return {"xmrig", "lolminer"}
+        return {"xmrig", "lolminer", "srbminer"}
     found: set[str] = set()
-    defaults = {"xmrig": "xmrig", "lolminer": "lolMiner"}
+    defaults = {"xmrig": "xmrig", "lolminer": "lolMiner", "srbminer": "SRBMiner-MULTI"}
     for name, default in defaults.items():
         configured = settings.miner_binaries.get(name)
         path = configured or shutil.which(default)
@@ -328,7 +328,7 @@ class Controller:
         return {
             "cpu": True,
             "gpus": [
-                {"vendor": gpu.vendor, "runtime_ok": gpu.runtime_ok}
+                {"vendor": gpu.vendor, "runtime_ok": gpu.runtime_ok, "memory_mb": gpu.memory_mb}
                 for gpu in self.inventory.gpus
                 if gpu.vendor in {"nvidia", "amd"}
             ],

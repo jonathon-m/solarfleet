@@ -1,6 +1,6 @@
 """Read wallet balances for the coins configured in the app.
 
-Ravencoin and Ergo publish an address balance. Monero does not: only the
+Ravencoin, Ergo, and Alephium publish an address balance. Monero does not: only the
 pool's unpaid amount can be shown, and it is labeled as unpaid, not as the wallet.
 """
 
@@ -27,9 +27,10 @@ ADDRESS_RE = {
     "XMR": re.compile(rf"^[48][{_B58}]{{94}}$|^4[{_B58}]{{105}}$"),
     "RVN": re.compile(rf"^R[{_B58}]{{25,40}}$"),
     "ERG": re.compile(rf"^[{_B58}]{{40,120}}$"),
+    "ALPH": re.compile(rf"^[13][{_B58}]{{40,80}}$"),
 }
-POOL_SCALE = {"XMR": 10**12, "RVN": 10**8, "ERG": 10**9}
-UNITS = {"XMR": "XMR", "RVN": "RVN", "ERG": "ERG"}
+POOL_SCALE = {"XMR": 10**12, "RVN": 10**8, "ERG": 10**9, "ALPH": 10**18}
+UNITS = {"XMR": "XMR", "RVN": "RVN", "ERG": "ERG", "ALPH": "ALPH"}
 
 
 def looks_like_address(coin: str, address: str) -> bool:
@@ -182,6 +183,8 @@ def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
     quoted = quote(address, safe="")
     if coin == "RVN":
         url = f"https://api.ravencoinexplorer.com/api/v1/address/{quoted}?utxo_limit=0"
+    elif coin == "ALPH":
+        url = f"https://backend.mainnet.alephium.org/addresses/{quoted}/balance"
     else:
         url = f"https://api.ergoplatform.com/api/v1/addresses/{quoted}/balance/confirmed"
     try:
@@ -206,6 +209,8 @@ def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
     if coin == "RVN":
         data = body.get("data") if isinstance(body.get("data"), dict) else body
         amount = _number(data.get("balance_rvn") if isinstance(data, dict) else None)
+    elif coin == "ALPH":
+        amount = _number(body.get("balance"), scale=10**18)
     else:
         nano = body.get("nanoErgs")
         amount = None if nano is None else _number(nano, scale=10**9)
@@ -215,7 +220,7 @@ def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
         return
     row["wallet_status"] = "ok"
     row["wallet_amount"] = amount
-    chain = "Ravencoin" if coin == "RVN" else "Ergo"
+    chain = {"RVN": "Ravencoin", "ERG": "Ergo", "ALPH": "Alephium"}[coin]
     row["wallet_detail"] = f"On the {chain} chain."
 
 
@@ -232,6 +237,11 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
         scale = 10**12
         field = "amtDue"
         nested = False
+    elif host.endswith("herominers.com"):
+        url = f"https://{host}/api/stats_address?address={quoted}"
+        scale = POOL_SCALE[coin]
+        field = "balance"
+        nested = True
     elif host.endswith("2miners.com"):
         url = f"https://{host}/api/accounts/{quoted}/stats"
         scale = POOL_SCALE[coin]

@@ -8,15 +8,17 @@ from solfleet.config import OrchestratorSettings
 XMR = "4" + "A" * 94
 RVN = "R" + "A" * 33
 ERG = "9" + "A" * 50
+ALPH = "1" + "A" * 42
 
 
 def _settings(**overrides):
     values = dict(
-        wallets={"XMR": XMR, "RVN": RVN, "ERG": ERG},
+        wallets={"XMR": XMR, "RVN": RVN, "ERG": ERG, "ALPH": ALPH},
         pools={
             "XMR": "pool.supportxmr.com:3333",
             "RVN": "rvn.2miners.com:6060",
             "ERG": "erg.2miners.com:8888",
+            "ALPH": "au.alephium.herominers.com:1220",
         },
     )
     values.update(overrides)
@@ -46,6 +48,8 @@ def test_chain_and_pool_balances_omit_the_address():
         "supportxmr.com": (200, {"amtDue": 5_000_000_000_000}),
         "rvn.2miners.com": (200, {"stats": {"balance": 80_000_000}}),
         "erg.2miners.com": (404, None),
+        "alephium.org": (200, {"balance": "1500000000000000000"}),
+        "herominers.com": (200, {"stats": {"balance": "500000000000000000"}}),
     })
     rows = {row["coin"]: row for row in collect_balances(_settings(), fetch)}
     assert rows["RVN"]["wallet_amount"] == 12.5
@@ -53,6 +57,9 @@ def test_chain_and_pool_balances_omit_the_address():
     assert rows["RVN"]["pool_amount"] == 0.8
     assert rows["ERG"]["wallet_amount"] == 1.5
     assert rows["ERG"]["pool_amount"] == 0.0
+    assert rows["ALPH"]["wallet_amount"] == 1.5
+    assert rows["ALPH"]["wallet_detail"] == "On the Alephium chain."
+    assert rows["ALPH"]["pool_amount"] == 0.5
     assert rows["XMR"]["wallet_status"] == "private"
     assert rows["XMR"]["wallet_amount"] is None
     assert rows["XMR"]["pool_amount"] == 5.0
@@ -93,6 +100,8 @@ def test_home_assistant_states_do_not_carry_the_address():
             "supportxmr.com": (200, {"amtDue": 1_000_000_000_000}),
             "rvn.2miners.com": (200, {"stats": {"balance": 0}}),
             "erg.2miners.com": (200, {"stats": {"balance": 0}}),
+            "alephium.org": (200, {"balance": "0"}),
+            "herominers.com": (200, {"stats": {"balance": "0"}}),
         }),
     )
     posted = []
@@ -102,7 +111,7 @@ def test_home_assistant_states_do_not_carry_the_address():
 
     settings = _settings(ha_base_url="http://supervisor/core", ha_token="supervisor-token")
     publish_home_assistant(settings, rows, post=post)
-    assert len(posted) == 6
+    assert len(posted) == 8
     wallet = next(item for item in posted if item[0].endswith("sensor.solfleet_rvn_wallet"))
     unpaid = next(item for item in posted if item[0].endswith("sensor.solfleet_xmr_unpaid"))
     hidden = next(item for item in posted if item[0].endswith("sensor.solfleet_xmr_wallet"))
@@ -110,7 +119,7 @@ def test_home_assistant_states_do_not_carry_the_address():
     assert unpaid[2]["state"] == "1"
     assert hidden[2]["state"] == "unavailable"
     blob = str(posted)
-    assert XMR not in blob and RVN not in blob and ERG not in blob
+    assert XMR not in blob and RVN not in blob and ERG not in blob and ALPH not in blob
     assert all(item[1] == "supervisor-token" for item in posted)
     assert "supervisor-token" not in str(wallet[2])
 

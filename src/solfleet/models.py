@@ -46,6 +46,7 @@ class WorkloadSpec:
     metric: str
     usd_per_unit_per_day: float
     lol_algo: str | None = None
+    min_memory_mb: int | None = None
 
 
 @dataclass

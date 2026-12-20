@@ -8,13 +8,16 @@ import yaml
 
 from solfleet.miners import POOL_RE, WALLET_RE
 
-COINS = ("XMR", "RVN", "ERG")
-COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "ERG": "Ergo"}
+COINS = ("XMR", "RVN", "ERG", "ALPH")
+COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "ERG": "Ergo", "ALPH": "Alephium"}
 DEFAULT_POOLS = {
     "XMR": "pool.supportxmr.com:3333",
     "RVN": "rvn.2miners.com:6060",
     "ERG": "erg.2miners.com:8888",
+    "ALPH": "au.alephium.herominers.com:1220",
 }
+# Dated 2026-12-20. A card mines a coin only when its reported memory meets the floor.
+GPU_COIN_MEMORY_MB = {"ALPH": 4000, "RVN": 6144, "ERG": 8000}
 APPLIED_KEYS = (
     "reserve_cores",
     "cpu_temp_c",
@@ -63,7 +66,14 @@ def parse_devices(payload: object) -> dict | None:
         vendor = item.get("vendor")
         if vendor not in {"nvidia", "amd"}:
             continue
-        gpus.append({"vendor": vendor, "runtime_ok": item.get("runtime_ok") is True})
+        memory = item.get("memory_mb")
+        gpus.append(
+            {
+                "vendor": vendor,
+                "runtime_ok": item.get("runtime_ok") is True,
+                "memory_mb": memory if isinstance(memory, int) else None,
+            }
+        )
     return {"cpu": hardware.get("cpu") is True, "gpus": gpus}
 
 
@@ -71,8 +81,15 @@ def coins_for_devices(devices: dict, *, cpu_enabled: bool, gpu_enabled: bool) ->
     coins: list[str] = []
     if devices.get("cpu") and cpu_enabled:
         coins.append("XMR")
-    if gpu_enabled and any(gpu.get("runtime_ok") for gpu in devices.get("gpus") or []):
-        coins.extend(["RVN", "ERG"])
+    if gpu_enabled:
+        ready = [
+            gpu.get("memory_mb")
+            for gpu in devices.get("gpus") or []
+            if gpu.get("runtime_ok") and isinstance(gpu.get("memory_mb"), int)
+        ]
+        for coin, minimum in GPU_COIN_MEMORY_MB.items():
+            if any(memory >= minimum for memory in ready):
+                coins.append(coin)
     return coins
 
 

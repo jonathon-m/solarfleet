@@ -21,3 +21,4 @@ mac: "02:00:00:00:00:01"
 miners:
   xmrig: /usr/local/bin/xmrig
   lolminer: /usr/local/bin/lolMiner
+  srbminer: /usr/local/bin/SRBMiner-MULTI

@@ -34,7 +34,7 @@ def test_higher_draw_wins_when_reward_is_higher():
         gpus=[GpuInfo("nvidia", "NVIDIA GeForce RTX 3060", 0, 12000, "550", True)],
     )
     rates = {item.id: item.usd_per_unit_per_day for item in catalog.workloads}
-    common = dict(installed_miners={"xmrig", "lolminer"}, allow_concurrent=False, reserve_cores=1)
+    common = dict(installed_miners={"xmrig", "lolminer", "srbminer"}, allow_concurrent=False, reserve_cores=1)
     big = select_workloads(thirsty, catalog, **common)
     little = select_workloads(small, catalog, **common)
     assert big.chosen[0].estimated_draw_watts > little.chosen[0].estimated_draw_watts
@@ -46,7 +46,7 @@ def test_higher_draw_wins_when_reward_is_higher():
 
 def test_cpu_gpu_and_mixed_selection():
     catalog = load_catalog()
-    miners = {"xmrig", "lolminer"}
+    miners = {"xmrig", "lolminer", "srbminer"}
     cpu = select_workloads(shed(), catalog, installed_miners=miners)
     assert [item.device_class for item in cpu.chosen] == ["cpu"]
     assert cpu.chosen[0].algorithm == "randomx"
@@ -75,7 +75,7 @@ def test_missing_miner_and_wallet_are_explained():
     wallet = select_workloads(
         garage(),
         catalog,
-        installed_miners={"xmrig", "lolminer"},
+        installed_miners={"xmrig", "lolminer", "srbminer"},
         require_wallets=True,
         wallets={"XMR": "REPLACE_ME"},
     )
@@ -88,7 +88,7 @@ def test_power_cap_drops_the_lower_value_combination():
     limited = select_workloads(
         garage(),
         catalog,
-        installed_miners={"xmrig", "lolminer"},
+        installed_miners={"xmrig", "lolminer", "srbminer"},
         power_limit_watts=200,
     )
     devices = {item.device_class for item in limited.chosen}
@@ -97,14 +97,55 @@ def test_power_cap_drops_the_lower_value_combination():
     assert any("availability cap" in note for note in limited.notes)
 
 
+def test_a_4gb_card_mines_alephium_and_a_smaller_card_does_not():
+    catalog = load_catalog()
+    miners = {"xmrig", "lolminer", "srbminer"}
+    four = Inventory(
+        cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
+        memory_mb=16000,
+        gpus=[GpuInfo("nvidia", "NVIDIA GeForce GTX 1060 6GB", 0, 4096, "580", True)],
+    )
+    small = Inventory(
+        cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
+        memory_mb=16000,
+        gpus=[GpuInfo("nvidia", "NVIDIA GeForce GTX 1060 3GB", 0, 3072, "580", True)],
+    )
+    chosen = select_workloads(four, catalog, installed_miners=miners, allow_concurrent=False)
+    gpu = next(item for item in chosen.chosen if item.device_class == "nvidia")
+    assert gpu.coin == "ALPH"
+    assert gpu.algorithm == "blake3"
+    idle = select_workloads(small, catalog, installed_miners=miners, gpu_enabled=True, cpu_enabled=False)
+    assert idle.chosen == []
+    assert any("4000 MiB" in note for note in idle.notes)
+
+
+def test_a_6gb_card_can_mine_ravencoin_and_not_ergo():
+    catalog = load_catalog()
+    inventory = Inventory(
+        cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
+        memory_mb=16000,
+        gpus=[GpuInfo("nvidia", "NVIDIA GeForce GTX 1060 6GB", 0, 6144, "580", True)],
+    )
+    result = select_workloads(
+        inventory,
+        catalog,
+        installed_miners={"lolminer", "srbminer"},
+        allow_concurrent=False,
+        cpu_enabled=False,
+    )
+    assert result.chosen[0].coin == "RVN"
+    assert all(item.coin != "ERG" for item in result.chosen)
+
+
 def test_unrecognized_gpu_uses_a_default_estimate():
     catalog = load_catalog()
     inventory = Inventory(
         cpu=CpuInfo("Generic CPU", 4, 4),
         memory_mb=8000,
-        gpus=[GpuInfo("nvidia", "NVIDIA Mystery Card", 0, None, None, True)],
+        gpus=[GpuInfo("nvidia", "NVIDIA Mystery Card", 0, 4096, None, True)],
     )
     result = select_workloads(inventory, catalog, installed_miners={"lolminer"}, allow_concurrent=False)
+    assert result.chosen[0].algorithm == "blake3"
     assert result.chosen[0].using_default_estimate is True
     assert "unrecognized" in result.chosen[0].reason.lower() or "default" in result.chosen[0].reason.lower()
 

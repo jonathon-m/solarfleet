@@ -69,7 +69,7 @@ def build_lolminer(
     _require(POOL_RE, pool, "Pool")
     _require(WALLET_RE, wallet, "Wallet")
     _require(WORKER_RE, worker, "Worker name")
-    if algo not in {"KAWPOW", "AUTOLYKOS2"}:
+    if algo not in {"ALEPH", "AUTOLYKOS2"}:
         raise LaunchError(f"Unsupported lolMiner algorithm {algo}.")
     if not devices:
         raise LaunchError("lolMiner needs at least one GPU index.")
@@ -83,6 +83,35 @@ def build_lolminer(
         f"{wallet}.{worker}",
         "--nocolor",
         "--devices",
+        ",".join(str(index) for index in devices),
+    ]
+
+
+def build_srbminer(
+    binary: str,
+    *,
+    pool: str,
+    wallet: str,
+    worker: str,
+    devices: list[int],
+) -> list[str]:
+    _require(POOL_RE, pool, "Pool")
+    _require(WALLET_RE, wallet, "Wallet")
+    _require(WORKER_RE, worker, "Worker name")
+    if not devices:
+        raise LaunchError("SRBMiner needs at least one GPU index.")
+    return [
+        binary,
+        "--algorithm",
+        "kawpow",
+        "--pool",
+        pool,
+        "--wallet",
+        f"{wallet}.{worker}",
+        "--password",
+        "x",
+        "--disable-cpu",
+        "--gpu-id",
         ",".join(str(index) for index in devices),
     ]
 
@@ -124,6 +153,14 @@ def argv_for(
         return build_lolminer(
             binary,
             algo=choice.lol_algo or "",
+            pool=pool,
+            wallet=wallet,
+            worker=worker,
+            devices=choice.device_indices,
+        )
+    if choice.miner == "srbminer":
+        return build_srbminer(
+            binary,
             pool=pool,
             wallet=wallet,
             worker=worker,

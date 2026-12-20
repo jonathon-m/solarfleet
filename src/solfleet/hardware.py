@@ -177,6 +177,7 @@ def inventory_from_outputs(
     nvidia_smi: str = "",
     lspci: str = "",
     rocm_ok: bool = False,
+    amd_memory_mb: list[int] | None = None,
 ) -> Inventory:
     cpu = parse_lscpu(lscpu) or parse_cpuinfo(cpuinfo)
     if cpu is None:
@@ -184,6 +185,7 @@ def inventory_from_outputs(
     gpus = parse_nvidia_smi(nvidia_smi)
     nvidia_indexes = {gpu.index for gpu in gpus}
     amd_from_lspci = 0
+    amd_memory_mb = list(amd_memory_mb or [])
     for vendor, model in parse_lspci(lspci):
         if vendor == "nvidia":
             if gpus:
@@ -201,12 +203,15 @@ def inventory_from_outputs(
             nvidia_indexes.add(gpus[-1].index)
             continue
         if vendor == "amd":
+            memory = None
+            if amd_from_lspci < len(amd_memory_mb):
+                memory = amd_memory_mb[amd_from_lspci]
             gpus.append(
                 GpuInfo(
                     vendor="amd",
                     model=_short_gpu_name(model),
                     index=amd_from_lspci,
-                    memory_mb=None,
+                    memory_mb=memory,
                     driver=None,
                     runtime_ok=rocm_ok,
                 )
@@ -249,7 +254,29 @@ def detect_hardware() -> Inventory:
         nvidia_smi=nvidia,
         lspci=_run(["lspci"]),
         rocm_ok=amd_runtime_ok(clinfo, rocm),
+        amd_memory_mb=read_amd_memory_mb(),
     )
+
+
+def read_amd_memory_mb(root: Path | None = None) -> list[int]:
+    """VRAM of each AMD card, in drm card order. Missing readings are left out."""
+    drm = root or Path("/sys/class/drm")
+    if not drm.is_dir():
+        return []
+    found: list[int] = []
+    for card in sorted(drm.glob("card[0-9]*"), key=lambda path: path.name):
+        if "-" in card.name:
+            continue
+        vendor = card / "device" / "vendor"
+        memory = card / "device" / "mem_info_vram_total"
+        if not vendor.is_file() or not memory.is_file():
+            continue
+        if vendor.read_text(encoding="utf-8", errors="replace").strip().lower() != "0x1002":
+            continue
+        raw = memory.read_text(encoding="utf-8", errors="replace").strip()
+        if raw.isdigit():
+            found.append(int(raw) // (1024 * 1024))
+    return found
 
 
 def read_cpu_temperature() -> float | None:

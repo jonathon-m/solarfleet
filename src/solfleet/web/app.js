@@ -405,6 +405,7 @@ function render(data) {
     form.pool_xmr.value = setup.pools.XMR || "";
     form.pool_rvn.value = setup.pools.RVN || "";
     form.pool_erg.value = setup.pools.ERG || "";
+    form.pool_alph.value = setup.pools.ALPH || "";
     form.reserve_cores.value = setup.reserve_cores;
     form.cpu_temp_c.value = setup.cpu_temp_c;
     form.gpu_temp_c.value = setup.gpu_temp_c;
@@ -413,7 +414,7 @@ function render(data) {
     form.cpu_enabled.checked = setup.cpu_enabled;
     form.gpu_enabled.checked = setup.gpu_enabled;
     form.allow_concurrent_cpu_gpu.checked = setup.allow_concurrent_cpu_gpu;
-    const names = { XMR: "Monero", RVN: "Ravencoin", ERG: "Ergo" };
+    const names = { XMR: "Monero", RVN: "Ravencoin", ERG: "Ergo", ALPH: "Alephium" };
     const set = Object.entries(setup.wallets_set || []).filter(([, on]) => on).map(([coin]) => names[coin] || coin);
     $("wallet-state").textContent = set.length ? "Saved in the app: " + set.join(", ") + "." : "No wallets saved yet.";
     setupReady = true;
@@ -460,12 +461,14 @@ $("client-setup").addEventListener("submit", async (event) => {
   if (form.wallet_xmr.value.trim()) wallets.XMR = form.wallet_xmr.value.trim();
   if (form.wallet_rvn.value.trim()) wallets.RVN = form.wallet_rvn.value.trim();
   if (form.wallet_erg.value.trim()) wallets.ERG = form.wallet_erg.value.trim();
+  if (form.wallet_alph.value.trim()) wallets.ALPH = form.wallet_alph.value.trim();
   const body = {
     wallets,
     pools: {
       XMR: form.pool_xmr.value.trim(),
       RVN: form.pool_rvn.value.trim(),
       ERG: form.pool_erg.value.trim(),
+      ALPH: form.pool_alph.value.trim(),
     },
     reserve_cores: Number(form.reserve_cores.value),
     cpu_temp_c: Number(form.cpu_temp_c.value),
@@ -481,6 +484,7 @@ $("client-setup").addEventListener("submit", async (event) => {
     form.wallet_xmr.value = "";
     form.wallet_rvn.value = "";
     form.wallet_erg.value = "";
+    form.wallet_alph.value = "";
     setupReady = false;
     await refresh();
   } catch (error) {

@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-01",
+  "as_of": "2026-12-20",
   "note": "Illustrative reward rates used only to rank workloads. They are not live pool quotes. Electricity price is intentionally absent: the selector never subtracts it.",
   "cpu_draw_watts_per_core": 12,
   "cpu_randomx_hs_per_core": [
@@ -11,13 +11,14 @@
     {"match": "default", "hs": 450}
   ],
   "gpus": [
-    {"match": "rtx 4090", "kawpow_mhs": 55, "autolykos2_mhs": 270, "draw_watts": 320},
-    {"match": "rtx 4070", "kawpow_mhs": 28, "autolykos2_mhs": 120, "draw_watts": 180},
-    {"match": "rtx 3060", "kawpow_mhs": 21, "autolykos2_mhs": 95, "draw_watts": 130},
-    {"match": "rx 6600", "kawpow_mhs": 14, "autolykos2_mhs": 65, "draw_watts": 100},
-    {"match": "rx 580", "kawpow_mhs": 13, "autolykos2_mhs": 28, "draw_watts": 150},
-    {"match": "default_nvidia", "kawpow_mhs": 16, "autolykos2_mhs": 60, "draw_watts": 170},
-    {"match": "default_amd", "kawpow_mhs": 10, "autolykos2_mhs": 32, "draw_watts": 140}
+    {"match": "rtx 4090", "kawpow_mhs": 55, "autolykos2_mhs": 270, "aleph_mhs": 4200, "draw_watts": 320},
+    {"match": "rtx 4070", "kawpow_mhs": 28, "autolykos2_mhs": 120, "aleph_mhs": 1600, "draw_watts": 180},
+    {"match": "rtx 3060", "kawpow_mhs": 21, "autolykos2_mhs": 95, "aleph_mhs": 900, "draw_watts": 130},
+    {"match": "gtx 1060", "kawpow_mhs": 12, "autolykos2_mhs": 40, "aleph_mhs": 350, "draw_watts": 90},
+    {"match": "rx 6600", "kawpow_mhs": 14, "autolykos2_mhs": 65, "aleph_mhs": 700, "draw_watts": 100},
+    {"match": "rx 580", "kawpow_mhs": 13, "autolykos2_mhs": 28, "aleph_mhs": 400, "draw_watts": 150},
+    {"match": "default_nvidia", "kawpow_mhs": 16, "autolykos2_mhs": 60, "aleph_mhs": 500, "draw_watts": 170},
+    {"match": "default_amd", "kawpow_mhs": 10, "autolykos2_mhs": 32, "aleph_mhs": 350, "draw_watts": 140}
   ],
   "workloads": [
     {
@@ -36,12 +37,13 @@
       "coin": "RVN",
       "coin_name": "Ravencoin",
       "algorithm": "kawpow",
-      "miner": "lolminer",
+      "miner": "srbminer",
       "lol_algo": "KAWPOW",
       "devices": ["nvidia", "amd"],
       "hashrate_unit": "MH/s",
       "metric": "kawpow_mhs",
-      "usd_per_unit_per_day": 0.02
+      "usd_per_unit_per_day": 0.02,
+      "min_memory_mb": 6144
     },
     {
       "id": "ergo-autolykos2",
@@ -53,7 +55,21 @@
       "devices": ["nvidia", "amd"],
       "hashrate_unit": "MH/s",
       "metric": "autolykos2_mhs",
-      "usd_per_unit_per_day": 0.0045
+      "usd_per_unit_per_day": 0.0045,
+      "min_memory_mb": 8000
+    },
+    {
+      "id": "alephium-blake3",
+      "coin": "ALPH",
+      "coin_name": "Alephium",
+      "algorithm": "blake3",
+      "miner": "lolminer",
+      "lol_algo": "ALEPH",
+      "devices": ["nvidia", "amd"],
+      "hashrate_unit": "MH/s",
+      "metric": "aleph_mhs",
+      "usd_per_unit_per_day": 0.0002,
+      "min_memory_mb": 4000
     }
   ]
 }
