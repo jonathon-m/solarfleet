@@ -29,6 +29,10 @@ cp -a "${APP}/." /opt/solfleet-src/
 python3 -m venv /opt/solfleet/venv
 /opt/solfleet/venv/bin/pip install --upgrade pip
 /opt/solfleet/venv/bin/pip install /opt/solfleet-src
+if [[ ! -x /opt/solfleet/venv/bin/solfleet ]]; then
+  echo "pip install did not create /opt/solfleet/venv/bin/solfleet." >&2
+  exit 1
+fi
 
 install -d -m 0750 -o root -g ssmf /etc/solfleet
 install -d -m 0700 -o ssmf -g ssmf /etc/solfleet/secrets

@@ -49,11 +49,15 @@ def build_update_bundle() -> bytes:
             '  "httpx>=0.27",\n'
             '  "pyyaml>=6",\n'
             "]\n"
+            "[project.scripts]\n"
+            'solfleet = "solfleet.cli:main"\n'
             "[build-system]\n"
             'requires = ["setuptools>=68"]\n'
             'build-backend = "setuptools.build_meta"\n'
             "[tool.setuptools.packages.find]\n"
             'where = ["src"]\n'
+            "[tool.setuptools.package-data]\n"
+            'solfleet = ["web/*", "data/*", "templates/*"]\n'
         ).encode()
         project_info = tarfile.TarInfo("pyproject.toml")
         project_info.size = len(project)
@@ -179,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         blob = response.read(40_000_000)
     version = apply_update_bundle(blob)
     subprocess.run(["/opt/solfleet/venv/bin/pip", "install", "--upgrade", "/opt/solfleet-src"], check=True)
+    if not Path("/opt/solfleet/venv/bin/solfleet").is_file():
+        raise RuntimeError("The controller update did not install /opt/solfleet/venv/bin/solfleet.")
     subprocess.run(["systemctl", "daemon-reload"], check=False)
     subprocess.run(["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service"], check=False)
     try:

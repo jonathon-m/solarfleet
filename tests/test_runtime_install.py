@@ -1,5 +1,7 @@
 import io
+import subprocess
 import tarfile
+import venv
 
 from fastapi.testclient import TestClient
 
@@ -215,9 +217,21 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.18"
+    assert version == "0.2.19"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()
+    project = (root / "opt/solfleet-src/pyproject.toml").read_text(encoding="utf-8")
+    assert 'solfleet = "solfleet.cli:main"' in project
+
+    env = tmp_path / "venv"
+    venv.EnvBuilder(with_pip=True).create(env)
+    subprocess.run(
+        [str(env / "bin" / "pip"), "install", str(root / "opt/solfleet-src")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert (env / "bin" / "solfleet").is_file()
 
 
 def test_update_records_a_miner_path_missing_from_an_older_machine_file(tmp_path):
