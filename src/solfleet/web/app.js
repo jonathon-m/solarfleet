@@ -243,6 +243,16 @@ function renderMachine(machine) {
     card.append(details);
   }
 
+  const mode = document.createElement("p");
+  mode.className = "hardware";
+  mode.textContent = machine.override === "allow"
+    ? "Forced on. The mining sensor is ignored for this machine."
+    : machine.override === "deny"
+      ? "Held. This machine will not mine."
+      : "Following the mining sensor.";
+  card.append(mode);
+
+  const online = machine.presence !== "offline";
   const actions = document.createElement("div");
   actions.className = "actions";
   for (const [action, text] of [
@@ -258,8 +268,39 @@ function renderMachine(machine) {
     button.dataset.action = action;
     button.dataset.id = machine.machine_id;
     button.textContent = text;
-    if (action === "wake" && !machine.mac) button.disabled = true;
-    if (action === "remove") button.className = "danger";
+    if (action === "follow" || action === "allow" || action === "deny") {
+      const current = action === "deny" ? "deny" : action;
+      const pressed = machine.override === current;
+      button.setAttribute("aria-pressed", String(pressed));
+      button.disabled = pressed;
+      button.title = pressed ? "Already set." : "";
+    }
+    if (action === "wake") {
+      if (!machine.mac) {
+        button.disabled = true;
+        button.title = "No MAC address, so this machine cannot be woken.";
+      } else if (online) {
+        button.disabled = true;
+        button.title = "Already online.";
+      } else {
+        button.title = "Send a Wake-on-LAN packet.";
+      }
+    }
+    if (action === "shutdown") {
+      if (!online) {
+        button.disabled = true;
+        button.title = "Already off.";
+      } else if (machine.shutdown_requested) {
+        button.disabled = true;
+        button.title = "Shutdown already requested.";
+      } else {
+        button.title = "Hold this machine and power it off.";
+      }
+    }
+    if (action === "remove") {
+      button.className = "danger";
+      button.title = "Remove this machine from the list.";
+    }
     actions.append(button);
   }
   card.append(actions);

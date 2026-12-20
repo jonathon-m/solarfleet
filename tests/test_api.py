@@ -150,8 +150,8 @@ def test_operator_shutdown_sets_the_flag(tmp_path):
     service.ingest_status("rig-a", {"machine_id": "rig-a", "name": "A", "state": "idle"})
     returned = service.permission_document("rig-a")
     assert returned["shutdown_requested"] is False
-    assert returned["allowed"] is False
-    assert service.overview()["machines"][0]["presence"] == "idle"
+    assert returned["allowed"] is True
+    assert service.machines["rig-a"].override == "follow"
 
 
 def test_discovered_machine_receives_only_matching_wallets(tmp_path):

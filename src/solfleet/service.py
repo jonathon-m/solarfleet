@@ -238,8 +238,11 @@ class FleetService:
             machine.origin = "client"
             machine.force_offline = False
             self._save()
-        if machine.shutdown_forced and not self._online(machine):
+        if not self._online(machine):
             machine.shutdown_forced = False
+            if machine.override != "follow":
+                machine.override = "follow"
+                self._save()
         machine.last_seen = utcnow()
         machine.payload = payload
         name = payload.get("name")

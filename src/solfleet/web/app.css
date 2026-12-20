@@ -164,13 +164,22 @@ button, input { font: inherit; color: inherit; }
   padding: 0.45rem 0.85rem;
   cursor: pointer;
 }
-.segment button[aria-pressed="true"] {
+.segment button[aria-pressed="true"],
+.bay button[aria-pressed="true"] {
   background: var(--sun);
   color: #2a1c05;
   border-color: transparent;
 }
 form button, .bay button { border-radius: 10px; }
 .bay button.danger { color: var(--stop); border-color: rgba(227, 139, 115, 0.45); }
+.bay button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.bay button[aria-pressed="true"]:disabled {
+  opacity: 1;
+  cursor: default;
+}
 button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 2px solid var(--sun);
   outline-offset: 2px;
