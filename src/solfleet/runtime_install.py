@@ -1,8 +1,10 @@
 """Install the GPU runtime a mining PC needs, without a manual driver step.
 
 NVIDIA needs the proprietary driver and nvidia-smi. AMD needs an OpenCL
-runtime that clinfo can see. The installer runs as root, reboots once when a
-new driver will only load after boot, and then leaves a working runtime alone.
+runtime that clinfo can see. The installer runs as root and reboots when a
+new driver will only load after boot. A Maxwell, Pascal, or Volta card gets
+the proprietary 580 driver, because a newer branch or the open module will
+not attach to it. A working runtime is left alone.
 """
 
 from __future__ import annotations
@@ -22,6 +24,20 @@ DEB_NAME = re.compile(r"^amdgpu-install_[0-9][^/]*_all\.deb$")
 NVIDIA_PACKAGE = re.compile(
     r"^nvidia-(?:driver|headless(?:-no-dkms)?)-([0-9]+)(-server)?(?:-open)?$"
 )
+# Maxwell, Pascal, and Volta. The 580 branch is the last driver that supports
+# them, and they need the proprietary module. The open module and any newer
+# branch leave nvidia-smi unable to see the card.
+LEGACY_NVIDIA = re.compile(
+    r"\b(?:"
+    r"gtx\s*10[0-8]0|gtx\s*9[0-9]0|gtx\s*750(?:\s*ti)?|"
+    r"titan\s*(?:x|v|xp)|"
+    r"gp10[0-9]|gm10[0-9]|gm20[0-9]|gv100|"
+    r"tesla\s*[pmv][0-9]+|quadro\s*(?:gv|[pm])[0-9]+"
+    r")\b",
+    re.IGNORECASE,
+)
+LEGACY_NVIDIA_DRIVER = "nvidia:580-server"
+LEGACY_NVIDIA_UTILS = "nvidia-utils-580-server"
 
 
 class RuntimeInstallError(RuntimeError):
@@ -66,6 +82,10 @@ def amd_runtime_ok(clinfo: str, rocm_smi: str = "") -> bool:
     if "amd accelerated parallel processing" in clinfo.lower() and "device #" in clinfo.lower():
         return True
     return False
+
+
+def nvidia_needs_legacy_driver(lspci: str) -> bool:
+    return LEGACY_NVIDIA.search(lspci) is not None
 
 
 def nvidia_utils_package(packages: str) -> str | None:
@@ -116,8 +136,16 @@ def install_runtime(
         return ["No NVIDIA or AMD GPU is present."]
     stamp = _load(stamp_path)
     changed = False
-    if "nvidia" in vendors and not nvidia_runtime_ok(run(["nvidia-smi", "--query-gpu=index", "--format=csv,noheader"])):
-        notes.extend(_install_nvidia(run))
+    nvidia_missing = "nvidia" in vendors and not nvidia_runtime_ok(
+        run(["nvidia-smi", "--query-gpu=index", "--format=csv,noheader"])
+    )
+    if nvidia_missing and (
+        not stamp.get("reboot_requested")
+        or (nvidia_needs_legacy_driver(lspci) and not stamp.get("legacy_driver_tried"))
+    ):
+        notes.extend(_install_nvidia(run, legacy=nvidia_needs_legacy_driver(lspci)))
+        if nvidia_needs_legacy_driver(lspci):
+            stamp["legacy_driver_tried"] = True
         changed = True
     if "amd" in vendors and not amd_runtime_ok(run(["clinfo"]), run(["rocm-smi", "--showproductname"])):
         notes.extend(_install_amd(run, download))
@@ -132,11 +160,13 @@ def install_runtime(
         _save(stamp_path, stamp)
         notes.append("GPU runtime is ready.")
         return notes
-    if changed and reboot and not stamp.get("reboot_requested"):
+    reboots = int(stamp.get("reboots") or 0)
+    if changed and reboot and reboots < 2:
         stamp["reboot_requested"] = True
+        stamp["reboots"] = reboots + 1
         stamp["ready"] = False
         _save(stamp_path, stamp)
-        notes.append("Rebooting once so the new GPU driver can load.")
+        notes.append("Rebooting so the new GPU driver can load.")
         run(["systemctl", "reboot"])
         return notes
     stamp["ready"] = False
@@ -145,8 +175,12 @@ def install_runtime(
     return notes
 
 
-def _install_nvidia(run) -> list[str]:
+def _install_nvidia(run, *, legacy: bool) -> list[str]:
     run(["apt-get", "install", "-y", "ubuntu-drivers-common"])
+    if legacy:
+        run(["ubuntu-drivers", "install", "--gpgpu", LEGACY_NVIDIA_DRIVER])
+        run(["apt-get", "install", "-y", LEGACY_NVIDIA_UTILS])
+        return [f"Installed the NVIDIA 580 driver and {LEGACY_NVIDIA_UTILS}."]
     run(["ubuntu-drivers", "install", "--gpgpu"])
     package = nvidia_utils_package(run(["dpkg-query", "-W", "-f", "${Package}\n", "nvidia-*"]))
     if package is None:

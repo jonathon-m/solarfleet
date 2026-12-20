@@ -57,7 +57,7 @@ def test_missing_nvidia_runtime_installs_the_driver_and_reboots_once(tmp_path):
     assert ["ubuntu-drivers", "install", "--gpgpu"] in calls
     assert ["apt-get", "install", "-y", "nvidia-utils-595-server"] in calls
     assert ["systemctl", "reboot"] in calls
-    assert any("Rebooting once" in note for note in notes)
+    assert any("Rebooting" in note for note in notes)
 
     calls.clear()
     install_runtime(
@@ -67,6 +67,59 @@ def test_missing_nvidia_runtime_installs_the_driver_and_reboots_once(tmp_path):
         stamp_path=tmp_path / "stamp.json",
     )
     assert ["systemctl", "reboot"] not in calls
+
+
+def test_gtx_1060_gets_the_580_proprietary_driver(tmp_path):
+    calls = []
+
+    def run(argv):
+        calls.append(argv)
+        if argv[0] == "nvidia-smi":
+            return ""
+        return ""
+
+    install_runtime(
+        lspci="01:00.0 VGA compatible controller: NVIDIA Corporation GP106 [GeForce GTX 1060 6GB] (rev a1)\n",
+        run=run,
+        download=lambda url: b"",
+        stamp_path=tmp_path / "stamp.json",
+    )
+    assert ["ubuntu-drivers", "install", "--gpgpu", "nvidia:580-server"] in calls
+    assert ["apt-get", "install", "-y", "nvidia-utils-580-server"] in calls
+    assert ["ubuntu-drivers", "install", "--gpgpu"] not in calls
+
+
+def test_pascal_card_retries_the_580_driver_after_the_first_reboot(tmp_path):
+    stamp = tmp_path / "stamp.json"
+    stamp.write_text('{"ready": false, "reboot_requested": true}\n', encoding="utf-8")
+    calls = []
+
+    def run(argv):
+        calls.append(argv)
+        if argv[0] == "nvidia-smi":
+            return ""
+        return ""
+
+    notes = install_runtime(
+        lspci="01:00.0 VGA compatible controller: NVIDIA Corporation GP106 [GeForce GTX 1060 6GB] (rev a1)\n",
+        run=run,
+        download=lambda url: b"",
+        stamp_path=stamp,
+    )
+    assert ["ubuntu-drivers", "install", "--gpgpu", "nvidia:580-server"] in calls
+    assert ["systemctl", "reboot"] in calls
+    assert any("Rebooting" in note for note in notes)
+
+    calls.clear()
+    notes = install_runtime(
+        lspci="01:00.0 VGA compatible controller: NVIDIA Corporation GP106 [GeForce GTX 1060 6GB] (rev a1)\n",
+        run=run,
+        download=lambda url: b"",
+        stamp_path=stamp,
+    )
+    assert ["ubuntu-drivers", "install", "--gpgpu", "nvidia:580-server"] not in calls
+    assert ["systemctl", "reboot"] not in calls
+    assert any("still unavailable" in note for note in notes)
 
 
 def test_ready_runtime_is_left_alone(tmp_path):
@@ -112,6 +165,6 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.9"
+    assert version == "0.2.10"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()

@@ -45,7 +45,7 @@ Read `build/rig-shed/FLASH_PLAN.md` before booting anything. The autoinstall see
 
 That script creates an unprivileged `ssmf` user, installs the controller, downloads XMRig 6.27.0 and lolMiner 1.98a after checking their checksums, enables Wake-on-LAN across reboots, and starts the systemd service. The service comes up idle. A later boot installs a miner only when its file is missing or does not match the pin. The only root command `ssmf` may run is `/usr/local/sbin/solfleet-shutdown`.
 
-The published builds are x86_64. On boot the PC installs the GPU runtime itself: the NVIDIA compute driver when an NVIDIA card is present, and the AMD OpenCL runtime when an AMD card is present. It reboots once if the new driver needs that. A GPU that still has no runtime after that attempt is reported and left idle.
+The published builds are x86_64. On boot the PC installs the GPU runtime itself: the NVIDIA compute driver when an NVIDIA card is present, and the AMD OpenCL runtime when an AMD card is present. A GTX 750, GTX 900, GTX 10-series, or Titan V gets the proprietary 580 driver, which is the last branch those cards can use. It reboots if the new driver needs that. A GPU that still has no runtime after that attempt is reported and left idle.
 
 The fleet token belongs in `/etc/solfleet/secrets/client.yaml`, mode `0600`. Do not commit that file. Wallets are not copied onto the PC by hand. After the controller checks in, the app sends the addresses and pools that match the hardware it reported, and the shared temperature, core, and poll settings.
 
