@@ -133,6 +133,23 @@ def test_demo_fleet_projects_three_hardware_classes(tmp_path):
         assert "fleet-token-unique" in html
 
 
+def test_machine_card_receives_a_running_install(tmp_path):
+    _app_tuple = _app(tmp_path)
+    service = _app_tuple[1]
+    service.ingest_status(
+        "rig-a",
+        {
+            "machine_id": "rig-a",
+            "name": "A",
+            "state": "idle",
+            "installs": {"runtime": "running", "miners": "finished"},
+        },
+    )
+    card = service.overview()["machines"][0]
+    assert card["installs"]["runtime"] == "running"
+    assert card["installs"]["miners"] == "finished"
+
+
 def test_operator_shutdown_sets_the_flag(tmp_path):
     _app_tuple = _app(tmp_path)
     service = _app_tuple[1]

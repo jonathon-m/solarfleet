@@ -342,11 +342,13 @@ class FleetService:
             else:
                 state = "offline"
                 workloads = []
+            installs = {}
         elif machine.payload:
             payload = machine.payload
             hardware = payload.get("hardware_summary") or "Hardware not reported yet."
             summary = payload.get("selection_summary") or "No workload reported."
             notes = payload.get("selection_notes") or []
+            installs = payload.get("installs") if isinstance(payload.get("installs"), dict) else {}
             workloads = payload.get("workloads") or []
             temps = payload.get("temps") or {"cpu_c": None, "gpus": []}
             simulated = bool(payload.get("simulated"))
@@ -359,6 +361,7 @@ class FleetService:
             hardware = "Waiting for the controller to report hardware."
             summary = "This machine has not reported in yet."
             notes = []
+            installs = {}
             workloads = []
             temps = {"cpu_c": None, "gpus": []}
             simulated = False
@@ -393,6 +396,7 @@ class FleetService:
             "hardware_summary": hardware,
             "selection_summary": summary,
             "selection_notes": notes[:40],
+            "installs": installs if online else {},
             "workloads": workloads,
             "temps": temps,
             "error": error,

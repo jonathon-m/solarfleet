@@ -27,6 +27,36 @@ from solfleet.selection import select_workloads
 
 logger = logging.getLogger("solfleet.client")
 
+INSTALL_UNITS = {
+    "runtime": "solfleet-runtime.service",
+    "miners": "solfleet-miners.service",
+    "update": "solfleet-update.service",
+}
+
+
+def install_states() -> dict[str, str]:
+    """Report whether a boot-time install is running, failed, or finished."""
+    states: dict[str, str] = {}
+    for name, unit in INSTALL_UNITS.items():
+        try:
+            completed = subprocess.run(
+                ["systemctl", "show", "-p", "ActiveState", "--value", unit],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+            continue
+        active = (completed.stdout or "").strip()
+        if active in {"activating", "reloading"}:
+            states[name] = "running"
+        elif active == "failed":
+            states[name] = "failed"
+        elif active:
+            states[name] = "finished"
+    return states
+
 
 class HttpTransport:
     def __init__(self, settings: ClientSettings):
@@ -282,6 +312,7 @@ class Controller:
             "hardware": self._hardware_report(),
             "permission_allowed": self.verdict.allowed,
             "permission_reason": self.verdict.reason,
+            "installs": {} if self.settings.simulate or self.settings.fixture else install_states(),
         }
 
     def _reported_mac(self) -> str | None:

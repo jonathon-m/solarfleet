@@ -156,6 +156,21 @@ function renderHashrates(machines) {
   }
 }
 
+function installMessages(installs) {
+  const labels = {
+    runtime: ["Installing the GPU runtime.", "The GPU runtime install failed."],
+    miners: ["Installing the miner programs.", "The miner program install failed."],
+    update: ["Updating the controller.", "The controller update failed."],
+  };
+  const lines = [];
+  for (const [name, pair] of Object.entries(labels)) {
+    const state = installs && installs[name];
+    if (state === "running") lines.push({ running: true, text: pair[0] });
+    if (state === "failed") lines.push({ running: false, text: pair[1] });
+  }
+  return lines;
+}
+
 function renderMachine(machine) {
   const card = document.createElement("article");
   card.className = "bay " + machine.presence;
@@ -177,9 +192,19 @@ function renderMachine(machine) {
   if (machine.projected) badges.push("projected");
   if (machine.simulated) badges.push("simulated");
   if (machine.shutdown_requested) badges.push("shutdown");
+  const installLines = installMessages(machine.installs);
+  if (installLines.some((line) => line.running)) badges.push("installing");
   label.textContent = badges.join(" · ");
   presence.append(lamp, label);
   top.append(title, presence);
+  card.append(top);
+
+  for (const line of installLines) {
+    const install = document.createElement("p");
+    install.className = line.running ? "install-line" : "error-line";
+    install.textContent = line.text;
+    card.append(install);
+  }
 
   const hardware = document.createElement("p");
   hardware.className = "hardware";
@@ -207,7 +232,7 @@ function renderMachine(machine) {
     age(machine.last_seen_age_seconds),
   ].filter(Boolean).join("  ·  ");
 
-  card.append(top, hardware, summary);
+  card.append(hardware, summary);
   if (machine.setup && machine.setup.summary) {
     const setup = document.createElement("p");
     setup.className = "hardware";
