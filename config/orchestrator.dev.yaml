@@ -6,7 +6,7 @@ demo_mode: true
 assume_hold_met: true
 expose_demo_token: true
 allow_manual_readings: true
-shutdown_when_revoked: false
+shutdown_when_revoked: true
 idle_before_shutdown_seconds: 20
 offline_after_seconds: 20
 state_file: ./var/fleet-state.json

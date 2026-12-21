@@ -25,6 +25,7 @@ def _settings(tmp_path, **overrides):
         state_file=str(tmp_path / "state.json"),
         wol_dry_run=True,
         shutdown_when_revoked=False,
+        idle_before_shutdown_seconds=0,
     )
     values.update(overrides)
     return OrchestratorSettings(**values)
@@ -148,6 +149,26 @@ def test_machine_card_receives_a_running_install(tmp_path):
     card = service.overview()["machines"][0]
     assert card["installs"]["runtime"] == "running"
     assert card["installs"]["miners"] == "finished"
+
+
+def test_mining_off_shuts_the_machine_down_even_if_the_old_option_is_false(tmp_path):
+    app, service = _app(tmp_path, idle_before_shutdown_seconds=30)
+    service.register("rig-a", name="A", nominal_watts=100, origin="client")
+    service.machines["rig-a"].last_seen = utcnow()
+    service.set_mining_allowed(True)
+    service.tick()
+    assert service.permission_document("rig-a")["allowed"] is True
+    assert service.permission_document("rig-a")["shutdown_requested"] is False
+    service.set_mining_allowed(False)
+    service.tick()
+    waiting = service.permission_document("rig-a")
+    assert waiting["allowed"] is False
+    assert waiting["shutdown_requested"] is False
+    service.machines["rig-a"].shutdown_armed_at -= 31
+    service.tick()
+    stopped = service.permission_document("rig-a")
+    assert stopped["allowed"] is False
+    assert stopped["shutdown_requested"] is True
 
 
 def test_operator_shutdown_sets_the_flag(tmp_path):

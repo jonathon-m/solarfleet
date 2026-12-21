@@ -160,8 +160,6 @@ class FleetService:
 
     def update_thresholds(self, data: dict) -> None:
         settings = self.settings
-        if "shutdown_when_revoked" in data:
-            settings.shutdown_when_revoked = bool(data["shutdown_when_revoked"])
         if "idle_before_shutdown_seconds" in data:
             settings.idle_before_shutdown_seconds = float(data["idle_before_shutdown_seconds"])
         self.log("Shutdown settings updated.")
@@ -314,7 +312,6 @@ class FleetService:
                 "manual_flag": settings.demo_mode or settings.allow_manual_readings,
                 "demo": settings.demo_mode,
                 "thresholds": {
-                    "shutdown_when_revoked": settings.shutdown_when_revoked,
                     "idle_before_shutdown_seconds": settings.idle_before_shutdown_seconds,
                 },
             },
@@ -432,8 +429,7 @@ class FleetService:
             if machine.shutdown_forced:
                 shutdown = True
             elif (
-                self.settings.shutdown_when_revoked
-                and machine.shutdown_armed_at is not None
+                machine.shutdown_armed_at is not None
                 and time.monotonic() - machine.shutdown_armed_at >= self.settings.idle_before_shutdown_seconds
             ):
                 shutdown = True
@@ -536,7 +532,7 @@ class FleetService:
     def _update_shutdown_timers(self, now_m: float) -> None:
         for machine in self.machines.values():
             allowed = self._wants(machine) and machine.machine_id in self._fitting_ids()
-            if (not allowed) and self.settings.shutdown_when_revoked and self._online(machine):
+            if (not allowed) and self._online(machine):
                 if machine.shutdown_armed_at is None:
                     machine.shutdown_armed_at = now_m
             else:

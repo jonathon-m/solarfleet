@@ -1,6 +1,6 @@
 [project]
 name = "solfleet"
-version = "0.2.24"
+version = "0.2.25"
 description = "Solar-surplus mining fleet: per-machine controller, orchestrator, and Ubuntu flash plan."
 readme = "README.md"
 requires-python = ">=3.11"

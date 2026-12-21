@@ -34,7 +34,7 @@ class OrchestratorSettings:
     assume_hold_met: bool = False
     expose_demo_token: bool = False
     allow_manual_readings: bool = False
-    shutdown_when_revoked: bool = False
+    shutdown_when_revoked: bool = True
     idle_before_shutdown_seconds: float = 300
     offline_after_seconds: float = 30
     state_file: str = "./var/fleet-state.json"

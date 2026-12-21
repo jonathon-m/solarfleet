@@ -1,5 +1,5 @@
 name: Solfleet
-version: "0.2.24"
+version: "0.2.25"
 slug: solfleet
 description: Permit a mining fleet only while a Home Assistant sensor says mining is allowed.
 arch:
@@ -18,7 +18,6 @@ hassio_api: true
 options:
   lease_seconds: 60
   mining_allowed_sensor: binary_sensor.mining_allowed
-  shutdown_when_revoked: false
   idle_before_shutdown_seconds: 300
   token: ""
   demo_mode: false
@@ -37,7 +36,6 @@ options:
 schema:
   lease_seconds: int(15,3600)
   mining_allowed_sensor: str
-  shutdown_when_revoked: bool
   idle_before_shutdown_seconds: int(0,86400)
   token: password
   demo_mode: bool

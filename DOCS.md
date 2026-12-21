@@ -16,7 +16,7 @@ That token is stored by Home Assistant. Use a token for this repository, not a c
 
 ## Options
 
-Set `mining_allowed_sensor` to one Home Assistant entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. `off`, `false`, a missing entity, or any other value keeps mining off. Solfleet does not read solar, house, battery, grid, or a watt cap.
+Set `mining_allowed_sensor` to one Home Assistant entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. `off`, `false`, a missing entity, or any other value keeps mining off. A machine that is not allowed to mine stops its miner and then shuts down after the idle delay. When the sensor turns mining back on, Wake-on-LAN starts the machine. Solfleet does not read solar, house, battery, grid, or a watt cap.
 
 Set a fleet token, or leave it blank. A blank token is written to `/data/solfleet-token` on first start. Put that same token on every mining PC. The panel's flash plan does this for you.
 

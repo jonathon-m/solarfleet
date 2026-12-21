@@ -91,9 +91,9 @@
     </details>
 
     <details class="panel thresholds">
-      <summary>When permission ends</summary>
+      <summary>When mining stops</summary>
+      <p class="fine">A machine that is not allowed to mine stops the miner, then powers off after this delay. When mining is allowed again, Wake-on-LAN starts it.</p>
       <form id="policy">
-        <label class="check"><input name="shutdown_when_revoked" type="checkbox"> Shut down after permission is withdrawn</label>
         <label>Idle before shutdown s <input name="idle_before_shutdown_seconds" type="number" min="0"></label>
         <button type="submit">Save shutdown settings</button>
       </form>
@@ -106,6 +106,6 @@
 
   </main>
 
-  <script src="static/app.js?v=17"></script>
+  <script src="static/app.js?v=18"></script>
 </body>
 </html>

@@ -492,7 +492,6 @@ $("policy").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const body = {
-    shutdown_when_revoked: form.shutdown_when_revoked.checked,
     idle_before_shutdown_seconds: Number(form.idle_before_shutdown_seconds.value),
   };
   try {
