@@ -9,6 +9,8 @@ from pathlib import Path
 
 import yaml
 
+from solfleet.provisioning import DEFAULT_POOLS, PREVIOUS_XMR_POOL
+
 
 def resolve_token(options: dict, data_dir: Path) -> str:
     configured = str(options.get("token") or "").strip()
@@ -23,6 +25,13 @@ def resolve_token(options: dict, data_dir: Path) -> str:
     path.write_text(token + "\n", encoding="utf-8")
     path.chmod(0o600)
     return token
+
+
+def _xmr_pool(value: object) -> str:
+    pool = str(value or DEFAULT_POOLS["XMR"]).strip() or DEFAULT_POOLS["XMR"]
+    if pool == PREVIOUS_XMR_POOL:
+        return DEFAULT_POOLS["XMR"]
+    return pool
 
 
 def options_to_mapping(options: dict, *, token: str) -> dict:
@@ -51,7 +60,7 @@ def options_to_mapping(options: dict, *, token: str) -> dict:
             "ALPH": str(options.get("wallet_alph") or "").strip(),
         },
         "pools": {
-            "XMR": str(options.get("pool_xmr") or "pool.supportxmr.com:3333").strip(),
+            "XMR": _xmr_pool(options.get("pool_xmr")),
             "RVN": str(options.get("pool_rvn") or "rvn.2miners.com:6060").strip(),
             "ERG": str(options.get("pool_erg") or "erg.2miners.com:8888").strip(),
             "ALPH": str(options.get("pool_alph") or "au.alephium.herominers.com:1220").strip(),

@@ -11,11 +11,13 @@ from solfleet.miners import POOL_RE, WALLET_RE
 COINS = ("XMR", "RVN", "ERG", "ALPH")
 COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "ERG": "Ergo", "ALPH": "Alephium"}
 DEFAULT_POOLS = {
-    "XMR": "pool.supportxmr.com:3333",
+    "XMR": "mine.c3pool.com:13333",
     "RVN": "rvn.2miners.com:6060",
     "ERG": "erg.2miners.com:8888",
     "ALPH": "au.alephium.herominers.com:1220",
 }
+# The previous default. A saved copy of this exact pool is moved to the new default.
+PREVIOUS_XMR_POOL = "pool.supportxmr.com:3333"
 # Dated 2026-12-20. A card mines a coin only when its reported memory meets the floor.
 GPU_COIN_MEMORY_MB = {"ALPH": 4000, "RVN": 6144, "ERG": 8000}
 APPLIED_KEYS = (
@@ -50,6 +52,13 @@ def usable_pools(raw: object) -> dict[str, str]:
         if isinstance(value, str) and POOL_RE.fullmatch(value.strip()):
             pools[coin] = value.strip()
     return pools
+
+
+def replace_previous_xmr_pool(pools: dict[str, str]) -> dict[str, str]:
+    updated = dict(pools)
+    if updated.get("XMR") == PREVIOUS_XMR_POOL:
+        updated["XMR"] = DEFAULT_POOLS["XMR"]
+    return updated
 
 
 def parse_devices(payload: object) -> dict | None:
@@ -237,7 +246,7 @@ def restore_profile(settings, profile: dict) -> None:
     settings.wallets = usable_wallets(profile.get("wallets"))
     pools = usable_pools(profile.get("pools"))
     if pools:
-        settings.pools = pools
+        settings.pools = replace_previous_xmr_pool(pools)
     update_profile(settings, {key: value for key, value in profile.items() if key not in {"wallets", "pools"}})
 
 

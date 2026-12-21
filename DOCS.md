@@ -20,7 +20,7 @@ Set `mining_allowed_sensor` to one Home Assistant entity. Mining is permitted on
 
 Set a fleet token, or leave it blank. A blank token is written to `/data/solfleet-token` on first start. Put that same token on every mining PC. The panel's flash plan does this for you.
 
-Set the Monero, Ravencoin, Ergo, and Alephium wallet addresses, and the pool for each coin. A discovered PC receives the wallets its CPU or GPUs can use, plus the temperature, core, and poll settings. A CPU-only PC does not receive the GPU wallets. A GPU with no working runtime does not receive one either. A card needs 4000 MiB for Alephium, 6144 MiB for Ravencoin, and 8000 MiB for Ergo.
+Set the Monero, Ravencoin, Ergo, and Alephium wallet addresses, and the pool for each coin. The Monero default is `mine.c3pool.com:13333`. C3Pool pays a wallet at 0.005 XMR unless that threshold is lowered on c3pool.com, and the lowest it allows is 0.001 XMR. A discovered PC receives the wallets its CPU or GPUs can use, plus the temperature, core, and poll settings. A CPU-only PC does not receive the GPU wallets. A GPU with no working runtime does not receive one either. A card needs 4000 MiB for Alephium, 6144 MiB for Ravencoin, and 8000 MiB for Ergo.
 
 ## Panel
 

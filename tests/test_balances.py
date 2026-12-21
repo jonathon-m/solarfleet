@@ -15,7 +15,7 @@ def _settings(**overrides):
     values = dict(
         wallets={"XMR": XMR, "RVN": RVN, "ERG": ERG, "ALPH": ALPH},
         pools={
-            "XMR": "pool.supportxmr.com:3333",
+            "XMR": "mine.c3pool.com:13333",
             "RVN": "rvn.2miners.com:6060",
             "ERG": "erg.2miners.com:8888",
             "ALPH": "au.alephium.herominers.com:1220",
@@ -45,7 +45,7 @@ def test_chain_and_pool_balances_omit_the_address():
     fetch = _fetch({
         "ravencoinexplorer.com": (200, {"data": {"balance_rvn": "12.50000000"}}),
         "ergoplatform.com": (200, {"nanoErgs": 1_500_000_000}),
-        "supportxmr.com": (200, {"amtDue": 5_000_000_000_000}),
+        "c3pool.com": (200, {"amtDue": 5_000_000_000_000}),
         "rvn.2miners.com": (200, {"stats": {"balance": 80_000_000}}),
         "erg.2miners.com": (404, None),
         "alephium.org": (200, {"balance": "1500000000000000000"}),
@@ -63,12 +63,12 @@ def test_chain_and_pool_balances_omit_the_address():
     assert rows["XMR"]["wallet_status"] == "private"
     assert rows["XMR"]["wallet_amount"] is None
     assert rows["XMR"]["pool_amount"] == 5.0
-    assert rows["XMR"]["pool_detail"] == "Unpaid at pool.supportxmr.com."
+    assert rows["XMR"]["pool_detail"] == "Unpaid at mine.c3pool.com."
     blob = str(rows)
     assert XMR not in blob
     assert RVN not in blob
     assert ERG not in blob
-    assert any(XMR in url and "supportxmr.com" in url for url in fetch.calls)
+    assert any(XMR in url and "api.c3pool.com" in url for url in fetch.calls)
 
 
 def test_a_placeholder_address_is_not_looked_up():
@@ -97,7 +97,7 @@ def test_home_assistant_states_do_not_carry_the_address():
         _fetch({
             "ravencoinexplorer.com": (200, {"data": {"balance_rvn": "2"}}),
             "ergoplatform.com": (200, {"nanoErgs": 0}),
-            "supportxmr.com": (200, {"amtDue": 1_000_000_000_000}),
+            "c3pool.com": (200, {"amtDue": 1_000_000_000_000}),
             "rvn.2miners.com": (200, {"stats": {"balance": 0}}),
             "erg.2miners.com": (200, {"stats": {"balance": 0}}),
             "alephium.org": (200, {"balance": "0"}),
@@ -143,3 +143,20 @@ def test_overview_hides_the_address_after_a_refresh(tmp_path):
     assert rvn["wallet_amount"] == 3.25
     assert rvn["pool_amount"] == 1.0
     assert RVN not in str(overview)
+
+
+def test_the_previous_monero_pool_is_moved_to_c3pool(tmp_path):
+    state = tmp_path / "state.json"
+    state.write_text(
+        '{"client_profile": {"pools": {"XMR": "pool.supportxmr.com:3333", "RVN": "rvn.2miners.com:6060"}}}',
+        encoding="utf-8",
+    )
+    settings = OrchestratorSettings(
+        token="fleet-token-unique",
+        start_loop=False,
+        state_file=str(state),
+        pools={"XMR": "mine.c3pool.com:13333", "RVN": "rvn.2miners.com:6060"},
+    )
+    service = FleetService(settings)
+    assert service.settings.pools["XMR"] == "mine.c3pool.com:13333"
+    assert service.settings.pools["RVN"] == "rvn.2miners.com:6060"

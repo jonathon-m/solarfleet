@@ -237,6 +237,11 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
         scale = 10**12
         field = "amtDue"
         nested = False
+    elif host.endswith("c3pool.com") or host.endswith("c3pool.org"):
+        url = f"https://api.c3pool.com/miner/{quoted}/stats"
+        scale = 10**12
+        field = "amtDue"
+        nested = False
     elif host.endswith("herominers.com"):
         url = f"https://{host}/api/stats_address?address={quoted}"
         scale = POOL_SCALE[coin]

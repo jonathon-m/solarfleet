@@ -291,6 +291,11 @@ def test_addon_options_keep_only_the_mining_sensor(tmp_path):
     assert mapped["client_poll_seconds"] == 20
     assert mapped["pools"]["ERG"] == "erg.2miners.com:8888"
     assert mapped["pools"]["ALPH"] == "au.alephium.herominers.com:1220"
+    assert mapped["pools"]["XMR"] == "mine.c3pool.com:13333"
+    moved = options_to_mapping({"pool_xmr": "pool.supportxmr.com:3333"}, token="abc")
+    assert moved["pools"]["XMR"] == "mine.c3pool.com:13333"
+    kept = options_to_mapping({"pool_xmr": "pool.hashvault.pro:3333"}, token="abc")
+    assert kept["pools"]["XMR"] == "pool.hashvault.pro:3333"
 
 
 def test_flash_plan_downloads_a_zip_and_keeps_the_password_off_the_overview(tmp_path):

@@ -1,5 +1,5 @@
 name: Solfleet
-version: "0.2.22"
+version: "0.2.23"
 slug: solfleet
 description: Permit a mining fleet only while a Home Assistant sensor says mining is allowed.
 arch:
@@ -26,7 +26,7 @@ options:
   wallet_rvn: ""
   wallet_erg: ""
   wallet_alph: ""
-  pool_xmr: pool.supportxmr.com:3333
+  pool_xmr: mine.c3pool.com:13333
   pool_rvn: rvn.2miners.com:6060
   pool_erg: erg.2miners.com:8888
   pool_alph: au.alephium.herominers.com:1220

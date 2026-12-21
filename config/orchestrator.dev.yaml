@@ -18,7 +18,7 @@ wallets:
   RVN: DevSolfleetRVNWallet0001
   ERG: DevSolfleetERGWallet0001
 pools:
-  XMR: pool.supportxmr.com:3333
+  XMR: mine.c3pool.com:13333
   RVN: rvn.2miners.com:6060
   ERG: erg.2miners.com:8888
 reserve_cores: 1
