@@ -174,10 +174,9 @@ def test_operator_shutdown_sets_the_flag(tmp_path):
 def test_discovered_machine_receives_only_matching_wallets(tmp_path):
     xmr = "DevSolfleetXMRWallet0001"
     rvn = "DevSolfleetRVNWallet0001"
-    erg = "DevSolfleetERGWallet0001"
     app, _service = _app(
         tmp_path,
-        wallets={"XMR": xmr, "RVN": rvn, "ERG": "REPLACE_ME", "OTHER": "not-a-wallet"},
+        wallets={"XMR": xmr, "RVN": rvn, "OTHER": "not-a-wallet"},
         pools={"XMR": "pool.supportxmr.com:3333", "RVN": "rvn.2miners.com:6060"},
         cpu_enabled=True,
         gpu_enabled=True,
@@ -213,8 +212,8 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
         assert gpu["config"]["wallets"]["XMR"] == xmr
         assert gpu["config"]["wallets"]["RVN"] == rvn
         assert "ERG" not in gpu["config"]["wallets"]
-        assert "ERG" in gpu["config"]["missing_wallets"]
-        assert "ALPH" in gpu["config"]["missing_wallets"]
+        assert "ALPH" not in gpu["config"]["missing_wallets"]
+        assert gpu["config"]["missing_wallets"] == []
 
         client.post(
             "/api/v1/machines/rig-dark/status",
@@ -236,7 +235,9 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
         assert machine["setup"]["coins"] == ["XMR"]
         assert "Monero" in machine["setup"]["summary"]
         assert overview["client_setup"]["wallets_set"]["XMR"] is True
-        assert overview["client_setup"]["wallets_set"]["ERG"] is False
+        assert overview["client_setup"]["wallets_set"]["RVN"] is True
+        assert "ERG" not in overview["client_setup"]["wallets_set"]
+        assert "ALPH" not in overview["client_setup"]["wallets_set"]
 
         unknown = client.get("/api/v1/permission/rig-new", headers=headers).json()
         assert "config" not in unknown
@@ -289,9 +290,10 @@ def test_addon_options_keep_only_the_mining_sensor(tmp_path):
     assert mapped["wallets"]["RVN"] == ""
     assert mapped["reserve_cores"] == 0
     assert mapped["client_poll_seconds"] == 20
-    assert mapped["pools"]["ERG"] == "erg.2miners.com:8888"
-    assert mapped["pools"]["ALPH"] == "au.alephium.herominers.com:1220"
     assert mapped["pools"]["XMR"] == "mine.c3pool.com:13333"
+    assert mapped["pools"]["RVN"] == "rvn.2miners.com:6060"
+    assert "ERG" not in mapped["wallets"]
+    assert "ALPH" not in mapped["pools"]
     moved = options_to_mapping({"pool_xmr": "pool.supportxmr.com:3333"}, token="abc")
     assert moved["pools"]["XMR"] == "mine.c3pool.com:13333"
     kept = options_to_mapping({"pool_xmr": "pool.hashvault.pro:3333"}, token="abc")

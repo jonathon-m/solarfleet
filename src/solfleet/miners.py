@@ -57,36 +57,6 @@ def build_xmrig(
     ]
 
 
-def build_lolminer(
-    binary: str,
-    *,
-    algo: str,
-    pool: str,
-    wallet: str,
-    worker: str,
-    devices: list[int],
-) -> list[str]:
-    _require(POOL_RE, pool, "Pool")
-    _require(WALLET_RE, wallet, "Wallet")
-    _require(WORKER_RE, worker, "Worker name")
-    if algo not in {"ALEPH", "AUTOLYKOS2"}:
-        raise LaunchError(f"Unsupported lolMiner algorithm {algo}.")
-    if not devices:
-        raise LaunchError("lolMiner needs at least one GPU index.")
-    return [
-        binary,
-        "--algo",
-        algo,
-        "--pool",
-        pool,
-        "--user",
-        f"{wallet}.{worker}",
-        "--nocolor",
-        "--devices",
-        ",".join(str(index) for index in devices),
-    ]
-
-
 def build_srbminer(
     binary: str,
     *,
@@ -148,15 +118,6 @@ def argv_for(
             wallet=wallet,
             threads=choice.threads or 1,
             worker=worker,
-        )
-    if choice.miner == "lolminer":
-        return build_lolminer(
-            binary,
-            algo=choice.lol_algo or "",
-            pool=pool,
-            wallet=wallet,
-            worker=worker,
-            devices=choice.device_indices,
         )
     if choice.miner == "srbminer":
         return build_srbminer(

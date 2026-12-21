@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=15">
+  <link rel="stylesheet" href="static/app.css?v=16">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
@@ -75,12 +75,8 @@
       <form id="client-setup">
         <label>Monero wallet <input name="wallet_xmr" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
         <label>Ravencoin wallet <input name="wallet_rvn" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
-        <label>Ergo wallet <input name="wallet_erg" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
-        <label>Alephium wallet <input name="wallet_alph" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
         <label>Monero pool <input name="pool_xmr" required></label>
         <label>Ravencoin pool <input name="pool_rvn" required></label>
-        <label>Ergo pool <input name="pool_erg" required></label>
-        <label>Alephium pool <input name="pool_alph" required></label>
         <label>Reserve cores <input name="reserve_cores" type="number" min="0" max="64" required></label>
         <label>CPU limit °C <input name="cpu_temp_c" type="number" min="40" max="110" required></label>
         <label>GPU limit °C <input name="gpu_temp_c" type="number" min="40" max="110" required></label>
@@ -110,6 +106,6 @@
 
   </main>
 
-  <script src="static/app.js?v=16"></script>
+  <script src="static/app.js?v=17"></script>
 </body>
 </html>

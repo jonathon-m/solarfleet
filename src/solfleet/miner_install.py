@@ -1,6 +1,6 @@
 """Download the pinned miner binaries onto a client machine.
 
-XMRig, lolMiner, and SRBMiner are installed under /usr/local/bin. The archive
+XMRig and SRBMiner are installed under /usr/local/bin. The archive
 checksum is checked before anything is written. A machine that already has that
 exact file is left alone.
 """
@@ -21,8 +21,6 @@ from pathlib import Path, PurePosixPath
 
 XMRIG_SHA256 = "1357440946eff0ee02042473c2da96b0543f88ba4e45d9abde62ec7eb428ccdb"
 XMRIG_BINARY_SHA256 = "d4eeeea12d4c0f2e9e5c1e5421c7993f2627af00521465c9ad942457e519888c"
-LOLMINER_SHA256 = "0b8078299654a12846e4967f1db3506409cfb8b1031687a910965d1a99c6f270"
-LOLMINER_BINARY_SHA256 = "23c3719c7f949d6074fd3505928116df52de0e95e18a0a9e8c966b276b08e4ee"
 SRBMINER_SHA256 = "556c3dda1d901d454683521e2a6e2ae4df4f221bf274b15e7ed5dc402cda1ede"
 SRBMINER_BINARY_SHA256 = "d0f3b8bf1aa20287db93fb4b34f88df7744ade0d5ec638b73aaa8bfc8806a7ea"
 MAX_ARCHIVE_BYTES = 40_000_000
@@ -53,15 +51,6 @@ X86_64 = (
         binary_sha256=XMRIG_BINARY_SHA256,
         binary_name="xmrig",
         dest_name="xmrig",
-    ),
-    Release(
-        miner="lolminer",
-        version="1.98a",
-        url="https://github.com/Lolliedieb/lolMiner-releases/releases/download/1.98a/lolMiner_v1.98a_Lin64.tar.gz",
-        sha256=LOLMINER_SHA256,
-        binary_sha256=LOLMINER_BINARY_SHA256,
-        binary_name="lolMiner",
-        dest_name="lolMiner",
     ),
     Release(
         miner="srbminer",

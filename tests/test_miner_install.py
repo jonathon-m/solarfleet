@@ -42,10 +42,9 @@ def _release(binary: bytes, name: str = "xmrig") -> tuple[Release, bytes]:
 
 def test_x86_64_pins_the_published_archives():
     specs = releases_for("amd64")
-    assert [item.dest_name for item in specs] == ["xmrig", "lolMiner", "SRBMiner-MULTI"]
+    assert [item.dest_name for item in specs] == ["xmrig", "SRBMiner-MULTI"]
     assert specs[0].sha256 == "1357440946eff0ee02042473c2da96b0543f88ba4e45d9abde62ec7eb428ccdb"
-    assert specs[1].sha256 == "0b8078299654a12846e4967f1db3506409cfb8b1031687a910965d1a99c6f270"
-    assert specs[2].sha256 == "556c3dda1d901d454683521e2a6e2ae4df4f221bf274b15e7ed5dc402cda1ede"
+    assert specs[1].sha256 == "556c3dda1d901d454683521e2a6e2ae4df4f221bf274b15e7ed5dc402cda1ede"
     assert releases_for("aarch64") == ()
 
 

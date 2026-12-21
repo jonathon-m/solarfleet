@@ -1,4 +1,4 @@
 #!/bin/bash
-# Install the pinned XMRig and lolMiner binaries. Safe to run more than once.
+# Install the pinned XMRig and SRBMiner binaries. Safe to run more than once.
 set -euo pipefail
 exec /opt/solfleet/venv/bin/python -m solfleet.miner_install "$@"

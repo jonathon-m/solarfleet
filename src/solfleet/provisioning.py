@@ -8,18 +8,16 @@ import yaml
 
 from solfleet.miners import POOL_RE, WALLET_RE
 
-COINS = ("XMR", "RVN", "ERG", "ALPH")
-COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "ERG": "Ergo", "ALPH": "Alephium"}
+COINS = ("XMR", "RVN")
+COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin"}
 DEFAULT_POOLS = {
     "XMR": "mine.c3pool.com:13333",
     "RVN": "rvn.2miners.com:6060",
-    "ERG": "erg.2miners.com:8888",
-    "ALPH": "au.alephium.herominers.com:1220",
 }
 # The previous default. A saved copy of this exact pool is moved to the new default.
 PREVIOUS_XMR_POOL = "pool.supportxmr.com:3333"
 # Dated 2026-12-20. A card mines a coin only when its reported memory meets the floor.
-GPU_COIN_MEMORY_MB = {"ALPH": 4000, "RVN": 6144, "ERG": 8000}
+GPU_COIN_MEMORY_MB = {"RVN": 6144}
 APPLIED_KEYS = (
     "reserve_cores",
     "cpu_temp_c",
