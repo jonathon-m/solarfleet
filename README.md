@@ -75,7 +75,7 @@ Put the mining PCs on the same LAN as Home Assistant. If an old router is reused
 
 The controller polls `GET /api/v1/permission/{machine_id}` with the fleet token. Mining starts only when `allowed` is boolean `true`, the machine id matches, and `lease_expires_at` is a future timestamp. A missing body, a string `"true"`, a lease for another machine, an expired lease, or a failed request all stop the miners. The dev lease is 45 seconds. The example config uses 60.
 
-Revoking permission stops the miner. After the idle delay the orchestrator asks a wired machine to shut down, and the client powers off only once the miner has exited. A machine on Wi-Fi stays idle, because Wake-on-LAN cannot start it again. When mining is allowed again, Wake-on-LAN starts a wired machine. The dev bench refuses remote shutdown so this computer cannot be switched off by the dashboard.
+Revoking permission stops the miner. After the idle delay the orchestrator asks a wired machine to shut down, and the client powers off only once the miner has exited. A machine on Wi-Fi stays idle, because Wake-on-LAN cannot start it again. When mining is allowed again, Wake-on-LAN sends an Ethernet magic frame from each wired port on the orchestrator, aimed at the mining PC's wired MAC. The dev bench refuses remote shutdown so this computer cannot be switched off by the dashboard.
 
 ## Workload choice
 

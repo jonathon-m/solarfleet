@@ -55,6 +55,8 @@ install -m 0644 "${ROOT}/solfleet-runtime.service" /etc/systemd/system/solfleet-
 install -m 0644 "${ROOT}/solfleet-update.service" /etc/systemd/system/solfleet-update.service
 install -m 0644 "${ROOT}/solfleet-wol.service" /etc/systemd/system/solfleet-wol.service
 install -m 0644 "${ROOT}/70-wol.rules" /etc/udev/rules.d/70-solfleet-wol.rules
+install -d -m 0755 /usr/lib/systemd/system-shutdown
+install -m 0755 "${ROOT}/solfleet-wol-shutdown" /usr/lib/systemd/system-shutdown/solfleet-wol
 
 systemctl daemon-reload
 udevadm control --reload-rules || true

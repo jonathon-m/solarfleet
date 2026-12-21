@@ -92,6 +92,11 @@ def apply_update_bundle(blob: bytes, *, root: Path = Path("/")) -> str:
         for name in UNITS:
             _install(templates / name, root / "etc/systemd/system" / name, 0o644)
         _install(templates / "provision.sh", root / "root/solfleet-seed/provision.sh", 0o755)
+        _install(
+            templates / "solfleet-wol-shutdown",
+            root / "usr/lib/systemd/system-shutdown/solfleet-wol",
+            0o755,
+        )
     return version
 
 

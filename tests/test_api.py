@@ -194,6 +194,28 @@ def test_wifi_machine_stays_idle_when_mining_stops(tmp_path):
     assert service.permission_document("rig-wifi")["shutdown_requested"] is True
 
 
+def test_wired_check_in_replaces_a_wifi_wake_address(tmp_path):
+    _app_tuple = _app(tmp_path)
+    service = _app_tuple[1]
+    service.ingest_status(
+        "rig-a",
+        {"machine_id": "rig-a", "name": "A", "mac": "11:22:33:44:55:66", "link": "wifi"},
+    )
+    assert service.machines["rig-a"].mac == "11:22:33:44:55:66"
+    service.ingest_status(
+        "rig-a",
+        {
+            "machine_id": "rig-a",
+            "name": "A",
+            "mac": "11:22:33:44:55:66",
+            "wol_mac": "aa:bb:cc:dd:ee:ff",
+            "link": "wired",
+        },
+    )
+    assert service.machines["rig-a"].mac == "aa:bb:cc:dd:ee:ff"
+    assert any("aa:bb:cc:dd:ee:ff" in event["message"] for event in service.events)
+
+
 def test_operator_shutdown_sets_the_flag(tmp_path):
     _app_tuple = _app(tmp_path)
     service = _app_tuple[1]

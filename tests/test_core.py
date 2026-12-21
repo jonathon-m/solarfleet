@@ -255,6 +255,32 @@ def test_magic_packet_layout():
     assert packet[6:] == bytes.fromhex("010203040506") * 16
 
 
+def test_ethernet_magic_frame_is_a_broadcast():
+    from solfleet.wol import ethernet_magic_frame
+
+    frame = ethernet_magic_frame("aa:bb:cc:dd:ee:ff", "01:02:03:04:05:06")
+    assert frame[:6] == b"\xff" * 6
+    assert frame[6:12] == bytes.fromhex("aabbccddeeff")
+    assert frame[12:14] == b"\x08\x42"
+    assert frame[14:20] == b"\xff" * 6
+    assert frame[20:] == bytes.fromhex("010203040506") * 16
+
+
+def test_wired_interfaces_skip_virtual_and_wifi(tmp_path):
+    from solfleet.wol import wired_interfaces
+
+    net = tmp_path / "net"
+    for name in ("lo", "docker0", "enp3s0", "wlp2s0"):
+        iface = net / name
+        iface.mkdir(parents=True)
+        (iface / "address").write_text("aa:bb:cc:dd:ee:01\n", encoding="utf-8")
+    (net / "enp3s0" / "device").mkdir()
+    (net / "enp3s0" / "address").write_text("aa:bb:cc:dd:ee:10\n", encoding="utf-8")
+    (net / "wlp2s0" / "device").mkdir()
+    (net / "wlp2s0" / "wireless").mkdir()
+    assert wired_interfaces(net) == [("enp3s0", "aa:bb:cc:dd:ee:10")]
+
+
 def test_wake_uses_each_lan_broadcast(monkeypatch):
     from solfleet import wol
 

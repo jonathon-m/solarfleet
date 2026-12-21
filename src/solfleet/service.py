@@ -259,13 +259,14 @@ class FleetService:
         reported_link = payload.get("link")
         if reported_link in {"wired", "wifi"}:
             machine.link = reported_link
+        reported_wol = payload.get("wol_mac")
         reported_mac = payload.get("mac")
-        if isinstance(reported_mac, str) and reported_mac.strip() and not machine.mac:
-            try:
-                machine.mac = canonical_mac(reported_mac)
-                machine.wake_on_permit = True
-            except ValueError:
-                logger.warning("Ignored a MAC address from %s.", machine.name)
+        if isinstance(reported_wol, str) and reported_wol.strip():
+            self._remember_mac(machine, reported_wol, replace=True)
+        elif machine.link == "wired" and isinstance(reported_mac, str) and reported_mac.strip():
+            self._remember_mac(machine, reported_mac, replace=True)
+        elif isinstance(reported_mac, str) and reported_mac.strip():
+            self._remember_mac(machine, reported_mac, replace=False)
         devices = parse_devices(payload)
         if devices is not None and devices != machine.devices:
             machine.devices = devices
@@ -624,6 +625,8 @@ class FleetService:
             )
         else:
             message = f"Sent a Wake-on-LAN packet to {machine.name} ({machine.mac}) via {where}."
+            if not any("ethernet" in item for item in destinations):
+                message += " No Ethernet frame was sent. A wired port on this machine was not used."
         if operator and not (self._wants(machine) and machine.machine_id in self._fitting_ids()):
             message += " Mining permission is off, so the machine should boot and stay idle."
         self.log(message)
@@ -667,6 +670,23 @@ class FleetService:
         if machine.last_seen is None:
             return None
         return (utcnow() - machine.last_seen).total_seconds()  # type: ignore[operator]
+
+    def _remember_mac(self, machine: Machine, value: str, *, replace: bool) -> None:
+        try:
+            mac = canonical_mac(value)
+        except ValueError:
+            logger.warning("Ignored a MAC address from %s.", machine.name)
+            return
+        if machine.mac == mac:
+            return
+        if machine.mac and not replace:
+            return
+        previous = machine.mac
+        machine.mac = mac
+        machine.wake_on_permit = True
+        self._save()
+        if previous:
+            self.log(f"Wake address for {machine.name} changed from {previous} to {mac}.")
 
     def _require(self, machine_id: str) -> Machine:
         try:

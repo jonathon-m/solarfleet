@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.26"',
+                'version = "0.2.27"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -503,6 +503,7 @@ def build_plan(
     for name, mode in (
         ("provision.sh", 0o755),
         ("solfleet-wol", 0o755),
+        ("solfleet-wol-shutdown", 0o755),
         ("solfleet-shutdown", 0o755),
         ("sudoers", 0o440),
         ("solfleet-miner.service", 0o644),
@@ -636,7 +637,7 @@ The controller runs as `ssmf`, not as root. The only root command it may run is 
 
 ## 6. Wake-on-LAN persistence
 
-`provision.sh` installs a boot service and a udev rule that enable Wake-on-LAN magic packets on physical Ethernet. The service runs `ethtool -s <iface> wol g`. When NetworkManager is present, it also runs `nmcli connection modify` so each wired connection keeps `802-3-ethernet.wake-on-lan magic`. Check after reboot:
+`provision.sh` installs a boot service, a udev rule, and a shutdown script that enable Wake-on-LAN magic packets on physical Ethernet. The service runs `ethtool -s <iface> wol g` and turns on PCI wakeup. When NetworkManager is present, it stores `802-3-ethernet.wake-on-lan magic` on each wired connection. The shutdown script runs again after NetworkManager has stopped, because that is when the card is often put back to sleep. Check after reboot:
 
 ```
 sudo ethtool <interface> | grep Wake

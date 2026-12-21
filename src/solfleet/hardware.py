@@ -50,6 +50,37 @@ def read_primary_mac(root: Path | None = None) -> str | None:
     return ranked[0][1]
 
 
+def read_wol_mac(root: Path | None = None) -> str | None:
+    """MAC of a physical Ethernet port. An up port wins. Wi-Fi is ignored."""
+    net = root or Path("/sys/class/net")
+    if not net.is_dir():
+        return None
+    ranked: list[tuple[int, str]] = []
+    for iface in net.iterdir():
+        name = iface.name
+        if name == "lo" or name.startswith(("docker", "veth", "br-", "virbr", "hassio", "zt")):
+            continue
+        if not (iface / "device").exists():
+            continue
+        if (iface / "wireless").exists() or (iface / "phy80211").exists():
+            continue
+        address = iface / "address"
+        if not address.is_file():
+            continue
+        mac = address.read_text(encoding="utf-8").strip().lower()
+        if not mac or mac == "00:00:00:00:00:00":
+            continue
+        oper = ""
+        operstate = iface / "operstate"
+        if operstate.is_file():
+            oper = operstate.read_text(encoding="utf-8").strip().lower()
+        ranked.append((0 if oper == "up" else 1, mac))
+    if not ranked:
+        return None
+    ranked.sort()
+    return ranked[0][1]
+
+
 def read_link(root: Path | None = None) -> str | None:
     """wired if a cable link is up, wifi if only a wireless link is up."""
     wired_up = False

@@ -41,7 +41,7 @@ exit 0
     completed = subprocess.run(["bash", str(SCRIPT)], check=False, capture_output=True, text=True, env=env)
     assert completed.returncode == 0, completed.stderr
     recorded = log.read_text(encoding="utf-8")
-    assert "connection modify uuid 11111111-1111-1111-1111-111111111111 802-3-ethernet.wake-on-lan magic" in recorded
+    assert "connection modify 11111111-1111-1111-1111-111111111111 802-3-ethernet.wake-on-lan magic" in recorded
     assert "22222222-2222-2222-2222-222222222222" not in recorded
     assert "device reapply enp3s0" in recorded
     assert "wlp2s0" not in recorded

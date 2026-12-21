@@ -6,9 +6,15 @@ set -u
 
 enable_iface() {
   local name=$1
+  local wakeup
   [[ -n "$name" && "$name" != "lo" ]] || return 0
   [[ -e "/sys/class/net/$name/device" ]] || return 0
+  [[ -d "/sys/class/net/$name/wireless" || -d "/sys/class/net/$name/phy80211" ]] && return 0
   ethtool -s "$name" wol g || true
+  wakeup="/sys/class/net/$name/device/power/wakeup"
+  if [[ -w "$wakeup" ]]; then
+    printf '%s\n' enabled > "$wakeup" || true
+  fi
 }
 
 enable_network_manager() {
@@ -16,7 +22,7 @@ enable_network_manager() {
   nmcli -t --escape no -f UUID,TYPE connection show 2>/dev/null | while IFS=: read -r uuid type; do
     [[ "$type" == "802-3-ethernet" || "$type" == "ethernet" ]] || continue
     [[ -n "$uuid" ]] || continue
-    nmcli connection modify uuid "$uuid" 802-3-ethernet.wake-on-lan magic || true
+    nmcli connection modify "$uuid" 802-3-ethernet.wake-on-lan magic || true
   done
   nmcli -t --escape no -f DEVICE,TYPE device status 2>/dev/null | while IFS=: read -r device type; do
     [[ "$type" == "ethernet" ]] || continue

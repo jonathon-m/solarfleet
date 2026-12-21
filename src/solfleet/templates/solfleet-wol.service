@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/solfleet-wol
+ExecStop=/usr/local/sbin/solfleet-wol
 RemainAfterExit=yes
 
 [Install]
