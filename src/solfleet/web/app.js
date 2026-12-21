@@ -191,6 +191,7 @@ function renderMachine(machine) {
   const badges = [machine.presence];
   if (machine.projected) badges.push("projected");
   if (machine.simulated) badges.push("simulated");
+  if (machine.link === "wifi") badges.push("wifi");
   if (machine.shutdown_requested) badges.push("shutdown");
   const installLines = installMessages(machine.installs);
   if (installLines.some((line) => line.running)) badges.push("installing");

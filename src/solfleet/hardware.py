@@ -13,12 +13,12 @@ class InventoryError(RuntimeError):
     pass
 
 
-def read_primary_mac(root: Path | None = None) -> str | None:
-    """MAC of the first physical interface that is up, otherwise any physical interface."""
+def _physical_interfaces(root: Path | None = None) -> list[tuple[str, str, bool]]:
+    """MAC, operstate, and whether the interface is wireless, for each physical NIC."""
     net = root or Path("/sys/class/net")
     if not net.is_dir():
-        return None
-    ranked: list[tuple[int, str]] = []
+        return []
+    found: list[tuple[str, str, bool]] = []
     for iface in net.iterdir():
         name = iface.name
         if name == "lo" or name.startswith(("docker", "veth", "br-", "virbr", "hassio", "zt")):
@@ -33,13 +33,39 @@ def read_primary_mac(root: Path | None = None) -> str | None:
         operstate = iface / "operstate"
         if operstate.is_file():
             oper = operstate.read_text(encoding="utf-8").strip().lower()
-        wireless = (iface / "wireless").exists()
+        wireless = (iface / "wireless").exists() or (iface / "phy80211").exists()
+        found.append((mac, oper, wireless))
+    return found
+
+
+def read_primary_mac(root: Path | None = None) -> str | None:
+    """MAC of the first physical interface that is up, otherwise any physical interface."""
+    ranked: list[tuple[int, str]] = []
+    for mac, oper, wireless in _physical_interfaces(root):
         rank = 0 if oper == "up" and not wireless else 1 if oper == "up" else 2
         ranked.append((rank, mac))
     if not ranked:
         return None
     ranked.sort()
     return ranked[0][1]
+
+
+def read_link(root: Path | None = None) -> str | None:
+    """wired if a cable link is up, wifi if only a wireless link is up."""
+    wired_up = False
+    wifi_up = False
+    for _mac, oper, wireless in _physical_interfaces(root):
+        if oper != "up":
+            continue
+        if wireless:
+            wifi_up = True
+        else:
+            wired_up = True
+    if wired_up:
+        return "wired"
+    if wifi_up:
+        return "wifi"
+    return None
 
 
 def _run(argv: list[str], timeout: float = 8) -> str:

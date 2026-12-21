@@ -74,6 +74,7 @@ class Machine:
     last_allowed: bool | None = None
     last_presence: str | None = None
     devices: dict | None = None
+    link: str | None = None
 
 
 class FleetService:
@@ -255,6 +256,9 @@ class FleetService:
         nominal = payload.get("nominal_watts")
         if isinstance(nominal, (int, float)) and not isinstance(nominal, bool) and nominal > 0:
             machine.nominal_watts = float(nominal)
+        reported_link = payload.get("link")
+        if reported_link in {"wired", "wifi"}:
+            machine.link = reported_link
         reported_mac = payload.get("mac")
         if isinstance(reported_mac, str) and reported_mac.strip() and not machine.mac:
             try:
@@ -393,6 +397,7 @@ class FleetService:
             "shutdown_requested": evaluation.shutdown,
             "override": machine.override,
             "mac": machine.mac,
+            "link": machine.link,
             "nominal_watts": machine.nominal_watts,
             "priority": machine.priority,
             "wake_on_permit": machine.wake_on_permit,
@@ -429,7 +434,8 @@ class FleetService:
             if machine.shutdown_forced:
                 shutdown = True
             elif (
-                machine.shutdown_armed_at is not None
+                machine.link == "wired"
+                and machine.shutdown_armed_at is not None
                 and time.monotonic() - machine.shutdown_armed_at >= self.settings.idle_before_shutdown_seconds
             ):
                 shutdown = True
@@ -670,7 +676,7 @@ class FleetService:
 
     def _seed_demo(self) -> None:
         specs = [
-            ("rig-shed", "Shed", shed(), 90, 10, "02:00:00:00:00:01", True, False, {"cpu_c": 61, "gpus": []}),
+            ("rig-shed", "Shed", shed(), 90, 10, "02:00:00:00:00:01", True, False, {"cpu_c": 61, "gpus": []}, "wifi"),
             (
                 "rig-garage",
                 "Garage",
@@ -681,6 +687,7 @@ class FleetService:
                 True,
                 False,
                 {"cpu_c": 64, "gpus": [71]},
+                "wired",
             ),
             (
                 "rig-loft",
@@ -692,9 +699,10 @@ class FleetService:
                 False,
                 True,
                 {"cpu_c": 58, "gpus": [66]},
+                "wired",
             ),
         ]
-        for machine_id, name, inventory, watts, priority, mac, wake, offline, temps in specs:
+        for machine_id, name, inventory, watts, priority, mac, wake, offline, temps, link in specs:
             if machine_id in self.removed:
                 continue
             if machine_id in self.machines and self.machines[machine_id].origin != "demo":
@@ -739,6 +747,7 @@ class FleetService:
                 last_seen=None if offline else utcnow(),
                 projection=projection,
                 temps=temps,
+                link=link,
                 devices={
                     "cpu": True,
                     "gpus": [

@@ -16,6 +16,7 @@ from solfleet.hardware import (
     detect_hardware,
     read_cpu_temperature,
     read_gpu_temperatures,
+    read_link,
     read_primary_mac,
 )
 from solfleet.miners import MinerSupervisor, argv_for
@@ -325,6 +326,7 @@ class Controller:
             },
             "nominal_watts": self.settings.nominal_watts,
             "mac": self._reported_mac(),
+            "link": self._reported_link(),
             "hardware": self._hardware_report(),
             "permission_allowed": self.verdict.allowed,
             "permission_reason": self.verdict.reason,
@@ -337,6 +339,11 @@ class Controller:
         if self.settings.simulate or self.settings.fixture:
             return None
         return read_primary_mac()
+
+    def _reported_link(self) -> str | None:
+        if self.settings.simulate or self.settings.fixture:
+            return None
+        return read_link()
 
     def _hardware_report(self) -> dict | None:
         if self.inventory is None:

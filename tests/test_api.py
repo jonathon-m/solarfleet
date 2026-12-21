@@ -10,7 +10,7 @@ from solfleet.app import create_app
 from solfleet.config import OrchestratorSettings, utcnow
 from solfleet.flash import advertise_url
 from solfleet.ha_options import options_to_mapping, resolve_token
-from solfleet.hardware import read_primary_mac
+from solfleet.hardware import read_link, read_primary_mac
 from solfleet.service import FleetService
 
 
@@ -155,6 +155,7 @@ def test_mining_off_shuts_the_machine_down_even_if_the_old_option_is_false(tmp_p
     app, service = _app(tmp_path, idle_before_shutdown_seconds=30)
     service.register("rig-a", name="A", nominal_watts=100, origin="client")
     service.machines["rig-a"].last_seen = utcnow()
+    service.machines["rig-a"].link = "wired"
     service.set_mining_allowed(True)
     service.tick()
     assert service.permission_document("rig-a")["allowed"] is True
@@ -169,6 +170,28 @@ def test_mining_off_shuts_the_machine_down_even_if_the_old_option_is_false(tmp_p
     stopped = service.permission_document("rig-a")
     assert stopped["allowed"] is False
     assert stopped["shutdown_requested"] is True
+
+
+def test_wifi_machine_stays_idle_when_mining_stops(tmp_path):
+    _app_tuple = _app(tmp_path, idle_before_shutdown_seconds=30)
+    service = _app_tuple[1]
+    service.register("rig-wifi", name="WiFi", nominal_watts=100, origin="client")
+    service.ingest_status(
+        "rig-wifi",
+        {"machine_id": "rig-wifi", "name": "WiFi", "state": "mining", "link": "wifi"},
+    )
+    service.set_mining_allowed(False)
+    service.tick()
+    service.machines["rig-wifi"].shutdown_armed_at -= 31
+    service.tick()
+    stopped = service.permission_document("rig-wifi")
+    assert stopped["allowed"] is False
+    assert stopped["shutdown_requested"] is False
+    card = next(item for item in service.overview()["machines"] if item["machine_id"] == "rig-wifi")
+    assert card["link"] == "wifi"
+    assert card["shutdown_requested"] is False
+    service.request_shutdown("rig-wifi")
+    assert service.permission_document("rig-wifi")["shutdown_requested"] is True
 
 
 def test_operator_shutdown_sets_the_flag(tmp_path):
@@ -626,3 +649,6 @@ def test_primary_mac_prefers_an_interface_that_is_up(tmp_path):
         (iface / "operstate").write_text(state + "\n", encoding="utf-8")
     (net / "wlan0" / "wireless").mkdir()
     assert read_primary_mac(net) == "aa:bb:cc:dd:ee:ff"
+    assert read_link(net) == "wired"
+    (net / "eth0" / "operstate").write_text("down\n", encoding="utf-8")
+    assert read_link(net) == "wifi"
