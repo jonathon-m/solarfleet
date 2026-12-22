@@ -1,7 +1,0 @@
-#!/bin/bash
-# systemd-shutdown runs this last, with halt, poweroff, reboot, or kexec.
-# NetworkManager has already stopped and may have cleared Wake-on-LAN.
-case "${1:-poweroff}" in
-  poweroff|halt) exec /usr/local/sbin/solfleet-wol ;;
-  *) exit 0 ;;
-esac

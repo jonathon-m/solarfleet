@@ -13,6 +13,14 @@ class InventoryError(RuntimeError):
     pass
 
 
+def canonical_mac(mac: str) -> str:
+    cleaned = mac.strip().lower().replace("-", ":")
+    parts = cleaned.split(":")
+    if len(parts) != 6 or not all(len(part) == 2 and all(c in "0123456789abcdef" for c in part) for part in parts):
+        raise ValueError(f"Not a MAC address: {mac}")
+    return ":".join(parts)
+
+
 def _physical_interfaces(root: Path | None = None) -> list[tuple[str, str, bool]]:
     """MAC, operstate, and whether the interface is wireless, for each physical NIC."""
     net = root or Path("/sys/class/net")

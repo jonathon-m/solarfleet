@@ -7,11 +7,9 @@ assume_hold_met: false
 expose_demo_token: false
 allow_manual_readings: false
 shutdown_when_revoked: true
-idle_before_shutdown_seconds: 300
-wake_after_seconds: 900
+idle_before_shutdown_seconds: 900
 offline_after_seconds: 30
 state_file: /var/lib/solfleet/fleet-state.json
-wol_dry_run: false
 start_loop: true
 ha_base_url: http://supervisor/core
 ha_token: null

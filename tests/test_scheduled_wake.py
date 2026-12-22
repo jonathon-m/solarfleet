@@ -1,6 +1,7 @@
 import os
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "src/solfleet/templates/solfleet-shutdown"
@@ -11,7 +12,7 @@ def _fake(path: Path, body: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
 
-def test_shutdown_sets_the_rtc_alarm_before_powering_off(tmp_path):
+def test_shutdown_sets_the_rtc_alarm_for_the_next_start(tmp_path):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     log = tmp_path / "calls.log"
@@ -24,12 +25,13 @@ def test_shutdown_sets_the_rtc_alarm_before_powering_off(tmp_path):
         shutdown,
         "#!/bin/sh\nprintf 'shutdown %s\\n' \"$*\" >> \"$SOLFLEET_CALL_LOG\"\n",
     )
+    wake_at = str(int(time.time()) + 3600)
     env = os.environ.copy()
     env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
     env["SOLFLEET_CALL_LOG"] = str(log)
     env["SOLFLEET_SHUTDOWN_BIN"] = str(shutdown)
     completed = subprocess.run(
-        ["bash", str(SCRIPT), "600"],
+        ["bash", str(SCRIPT), wake_at],
         env=env,
         capture_output=True,
         text=True,
@@ -37,17 +39,17 @@ def test_shutdown_sets_the_rtc_alarm_before_powering_off(tmp_path):
     )
     assert completed.returncode == 0, completed.stderr
     assert log.read_text(encoding="utf-8").splitlines() == [
-        "rtcwake -m no -s 600",
+        f"rtcwake -m no -t {wake_at}",
         "shutdown -h now Solfleet mining permission withdrawn",
     ]
 
 
-def test_shutdown_rejects_a_wake_delay_outside_the_safe_range(tmp_path):
+def test_shutdown_rejects_a_wake_time_in_the_past():
     completed = subprocess.run(
-        ["bash", str(SCRIPT), "5"],
+        ["bash", str(SCRIPT), "1"],
         capture_output=True,
         text=True,
         check=False,
     )
     assert completed.returncode == 2
-    assert "60 to 86400" in completed.stderr
+    assert "Unix timestamp" in completed.stderr

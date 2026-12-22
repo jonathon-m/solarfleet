@@ -163,7 +163,7 @@ def test_shutdown_asks_the_pc_to_wake_on_the_schedule(monkeypatch):
             "allowed": False,
             "reason": "Stop.",
             "shutdown_requested": True,
-            "wake_after_seconds": 600,
+            "wake_at": 1798000000,
         }
     )
     controller = Controller(
@@ -174,7 +174,7 @@ def test_shutdown_asks_the_pc_to_wake_on_the_schedule(monkeypatch):
         clock=lambda: now,
     )
     assert controller.step() == "shutdown"
-    assert started == [["sudo", "-n", "/usr/local/sbin/solfleet-shutdown", "600"]]
+    assert started == [["sudo", "-n", "/usr/local/sbin/solfleet-shutdown", "1798000000"]]
 
 
 def test_client_does_not_power_off_when_shutdown_is_disabled():

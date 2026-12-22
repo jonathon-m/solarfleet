@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=19">
+  <link rel="stylesheet" href="static/app.css?v=20">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
@@ -100,10 +100,9 @@
 
     <details class="panel thresholds">
       <summary>When mining stops</summary>
-      <p class="fine">A wired machine that is not allowed to mine stops the miner, then powers off after this delay. Before it powers off, it sets its clock alarm to wake after the wake delay. A machine on Wi-Fi stops the miner and stays idle. When mining is allowed again, an Ethernet magic frame is also sent from each wired port on this machine. The log names that port.</p>
+      <p class="fine">A machine starts at 7:30 AM Sydney time, then again every hour at half past through 11:30 PM. If mining is not allowed, it waits this long and powers off. Before it powers off, it sets its clock alarm for the next start. Wi-Fi and Ethernet machines follow the same rule. While mining is allowed, it stays on and mines.</p>
       <form id="policy">
         <label>Idle before shutdown s <input name="idle_before_shutdown_seconds" type="number" min="0"></label>
-        <label>Wake after s <input name="wake_after_seconds" type="number" min="60" max="86400"></label>
         <button type="submit">Save shutdown settings</button>
       </form>
     </details>
@@ -115,6 +114,6 @@
 
   </main>
 
-  <script src="static/app.js?v=25"></script>
+  <script src="static/app.js?v=26"></script>
 </body>
 </html>

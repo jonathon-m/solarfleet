@@ -271,7 +271,6 @@ function renderMachine(machine) {
   const badges = [machine.presence];
   if (machine.projected) badges.push("projected");
   if (machine.simulated) badges.push("simulated");
-  if (machine.link === "wifi") badges.push("wifi");
   if (machine.shutdown_requested) badges.push("shutdown");
   const installLines = installMessages(machine.installs);
   if (installLines.some((line) => line.running)) badges.push("installing");
@@ -366,7 +365,6 @@ function renderMachine(machine) {
     ["follow", "Follow sensor"],
     ["allow", "Force on"],
     ["deny", "Hold"],
-    ["wake", "Wake"],
     ["shutdown", "Shut down"],
     ["update", "Update"],
     ["remove", "Remove"],
@@ -382,17 +380,6 @@ function renderMachine(machine) {
       button.setAttribute("aria-pressed", String(pressed));
       button.disabled = pressed;
       button.title = pressed ? "Already set." : "";
-    }
-    if (action === "wake") {
-      if (!machine.mac) {
-        button.disabled = true;
-        button.title = "No MAC address, so this machine cannot be woken.";
-      } else if (online) {
-        button.disabled = true;
-        button.title = "Already online.";
-      } else {
-        button.title = "Send Wake-on-LAN packets for up to 3 minutes.";
-      }
     }
     if (action === "shutdown") {
       if (!online) {
@@ -588,7 +575,6 @@ $("policy").addEventListener("submit", async (event) => {
   const form = event.currentTarget;
   const body = {
     idle_before_shutdown_seconds: Number(form.idle_before_shutdown_seconds.value),
-    wake_after_seconds: Number(form.wake_after_seconds.value),
   };
   try {
     await api("api/policy", body);
@@ -609,8 +595,7 @@ $("machines").addEventListener("click", async (event) => {
       const name = button.closest(".bay")?.querySelector("h3")?.textContent || id;
       if (!window.confirm("Remove " + name + " from the fleet?")) return;
       await api("api/machines/" + id + "/remove", {});
-    } else if (action === "wake") await api("api/machines/" + id + "/wake", {});
-    else if (action === "shutdown") await api("api/machines/" + id + "/shutdown", {});
+    } else if (action === "shutdown") await api("api/machines/" + id + "/shutdown", {});
     else if (action === "update") await api("api/machines/" + id + "/update", {});
     else await api("api/machines/" + id + "/override", { mode: action });
     await refresh();

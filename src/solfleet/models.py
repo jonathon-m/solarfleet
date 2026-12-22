@@ -93,7 +93,7 @@ class Verdict:
     power_limit_watts: float | None = None
     shutdown_requested: bool = False
     lease_expires_at: datetime | None = None
-    wake_after_seconds: int | None = None
+    wake_at: int | None = None
 
     @classmethod
     def deny(
@@ -101,13 +101,13 @@ class Verdict:
         reason: str,
         *,
         shutdown_requested: bool = False,
-        wake_after_seconds: int | None = None,
+        wake_at: int | None = None,
     ) -> Verdict:
         return cls(
             allowed=False,
             reason=reason,
             shutdown_requested=shutdown_requested,
-            wake_after_seconds=wake_after_seconds,
+            wake_at=wake_at,
         )
 
     @classmethod

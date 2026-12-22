@@ -18,7 +18,6 @@ SCRIPTS = {
     "solfleet-install-miners": 0o755,
     "solfleet-install-runtime": 0o755,
     "solfleet-client-update": 0o755,
-    "solfleet-wol": 0o755,
     "solfleet-shutdown": 0o755,
 }
 UNITS = (
@@ -26,7 +25,6 @@ UNITS = (
     "solfleet-miners.service",
     "solfleet-runtime.service",
     "solfleet-update.service",
-    "solfleet-wol.service",
 )
 
 
@@ -92,13 +90,21 @@ def apply_update_bundle(blob: bytes, *, root: Path = Path("/")) -> str:
         for name in UNITS:
             _install(templates / name, root / "etc/systemd/system" / name, 0o644)
         _install(templates / "provision.sh", root / "root/solfleet-seed/provision.sh", 0o755)
-        _install(
-            templates / "solfleet-wol-shutdown",
-            root / "usr/lib/systemd/system-shutdown/solfleet-wol",
-            0o755,
-        )
         _install(templates / "sudoers", root / "etc/sudoers.d/solfleet", 0o440)
+        _remove_wake_on_lan(root)
     return version
+
+
+def _remove_wake_on_lan(root: Path) -> None:
+    for relative in (
+        "etc/systemd/system/solfleet-wol.service",
+        "etc/udev/rules.d/70-solfleet-wol.rules",
+        "usr/lib/systemd/system-shutdown/solfleet-wol",
+        "usr/local/sbin/solfleet-wol",
+    ):
+        path = root / relative
+        if path.exists():
+            path.unlink()
 
 
 def _install(source: Path, dest: Path, mode: int) -> None:
@@ -191,12 +197,12 @@ def main(argv: list[str] | None = None) -> int:
     subprocess.run(["/opt/solfleet/venv/bin/pip", "install", "--upgrade", "/opt/solfleet-src"], check=True)
     if not Path("/opt/solfleet/venv/bin/solfleet").is_file():
         raise RuntimeError("The controller update did not install /opt/solfleet/venv/bin/solfleet.")
+    subprocess.run(["systemctl", "disable", "--now", "solfleet-wol.service"], check=False)
     subprocess.run(["systemctl", "daemon-reload"], check=False)
     subprocess.run(
-        ["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service", "solfleet-wol.service"],
+        ["systemctl", "enable", "solfleet-runtime.service", "solfleet-update.service"],
         check=False,
     )
-    subprocess.run(["systemctl", "restart", "solfleet-wol.service"], check=False)
     try:
         ensure_miner_paths(Path("/etc/solfleet/machine.yaml"))
     except (OSError, ValueError):

@@ -1,1 +1,0 @@
-ACTION=="add", SUBSYSTEM=="net", KERNEL!="lo", RUN+="/usr/local/sbin/solfleet-wol %k"
