@@ -249,6 +249,40 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
+.pool-progress {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.7rem 0 1rem;
+}
+.pool-row {
+  display: grid;
+  gap: 0.35rem;
+}
+.pool-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+.pool-figure { color: var(--ink); }
+.pool-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(244, 239, 230, 0.18);
+  overflow: hidden;
+}
+.pool-bar span {
+  display: block;
+  height: 100%;
+  background: var(--sun);
+}
+.pool-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .bay {
   background: var(--paper);
   border: 1px solid var(--line);

@@ -48,6 +48,8 @@ def test_chain_and_pool_balances_omit_the_address():
     assert rows["RVN"]["wallet_amount"] == 12.5
     assert rows["RVN"]["wallet_detail"] == "On the Ravencoin chain."
     assert rows["RVN"]["pool_amount"] == 0.8
+    assert rows["RVN"]["payout_at"] == 10
+    assert rows["XMR"]["payout_at"] == 0.005
     assert rows["XMR"]["wallet_status"] == "private"
     assert rows["XMR"]["wallet_amount"] is None
     assert rows["XMR"]["pool_amount"] == 5.0

@@ -156,6 +156,71 @@ function renderHashrates(machines) {
   }
 }
 
+function amountText(value, unit) {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  const digits = unit === "XMR" ? 6 : 2;
+  return Number(value).toLocaleString("en-AU", { maximumFractionDigits: digits }) + " " + unit;
+}
+
+function renderPool(rows) {
+  const root = $("pool-progress");
+  root.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "hardware";
+    empty.textContent = "Pool balances appear after a wallet is saved.";
+    root.append(empty);
+    return;
+  }
+  for (const row of rows) {
+    const item = document.createElement("article");
+    item.className = "pool-row";
+    const top = document.createElement("div");
+    top.className = "pool-top";
+    const name = document.createElement("span");
+    name.textContent = row.coin_name || row.coin;
+    const figure = document.createElement("span");
+    figure.className = "pool-figure";
+    const unpaid = row.pool_status === "ok" ? row.pool_amount : null;
+    const target = row.payout_at;
+    if (unpaid != null && target) {
+      figure.textContent = amountText(unpaid, row.unit) + " of " + amountText(target, row.unit);
+    } else if (unpaid != null) {
+      figure.textContent = amountText(unpaid, row.unit) + " unpaid";
+    } else {
+      figure.textContent = row.pool_detail || "Checking the pool.";
+    }
+    top.append(name, figure);
+    item.append(top);
+    if (unpaid != null && target) {
+      const bar = document.createElement("div");
+      bar.className = "pool-bar";
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-label", (row.coin_name || row.coin) + " payout progress");
+      const share = Math.max(0, Math.min(100, (Number(unpaid) / Number(target)) * 100));
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", "100");
+      bar.setAttribute("aria-valuenow", String(Math.round(share)));
+      const fill = document.createElement("span");
+      fill.style.width = share + "%";
+      bar.append(fill);
+      item.append(bar);
+    }
+    const meta = document.createElement("p");
+    meta.className = "pool-meta";
+    const bits = [];
+    if (unpaid != null && target && Number(unpaid) >= Number(target)) bits.push("Payout due");
+    if (row.wallet_status === "ok" && row.wallet_amount != null) {
+      bits.push("Wallet " + amountText(row.wallet_amount, row.unit));
+    } else if (row.wallet_status === "private") {
+      bits.push("Wallet balance stays private");
+    }
+    meta.textContent = bits.join(" · ");
+    if (meta.textContent) item.append(meta);
+    root.append(item);
+  }
+}
+
 function installMessages(installs) {
   const labels = {
     runtime: ["Installing the GPU runtime.", "The GPU runtime install failed."],
@@ -369,6 +434,7 @@ function render(data) {
   });
 
   renderHashrates(data.machines || []);
+  renderPool(data.balances || []);
 
   const counts = { mining: 0, idle: 0, offline: 0, error: 0, paused: 0 };
   for (const machine of data.machines) counts[machine.presence] = (counts[machine.presence] || 0) + 1;

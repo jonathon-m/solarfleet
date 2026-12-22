@@ -29,6 +29,12 @@ ADDRESS_RE = {
 }
 POOL_SCALE = {"XMR": 10**12, "RVN": 10**8}
 UNITS = {"XMR": "XMR", "RVN": "RVN"}
+# Default pool payouts. A miner can raise these on the pool's own settings page.
+PAYOUT_AT = {
+    ("RVN", "2miners.com"): 10.0,
+    ("XMR", "c3pool.com"): 0.005,
+    ("XMR", "c3pool.org"): 0.005,
+}
 
 
 def looks_like_address(coin: str, address: str) -> bool:
@@ -152,6 +158,7 @@ def _one(coin: str, address: str, pool: str, fetch) -> dict:
         "pool_status": "unset",
         "pool_amount": None,
         "pool_detail": "No pool configured.",
+        "payout_at": None,
         "checked_at": None,
     }
     if not address:
@@ -170,11 +177,20 @@ def _one(coin: str, address: str, pool: str, fetch) -> dict:
     else:
         _fill_chain(row, coin, address, fetch)
     if pool:
+        row["payout_at"] = payout_target(coin, pool)
         _fill_pool(row, coin, address, pool, fetch)
     else:
         row["pool_status"] = "unset"
         row["pool_detail"] = "No pool configured."
     return row
+
+
+def payout_target(coin: str, pool: str) -> float | None:
+    host = pool.rsplit(":", 1)[0].lower()
+    for (coin_key, suffix), amount in PAYOUT_AT.items():
+        if coin == coin_key and host.endswith(suffix):
+            return amount
+    return None
 
 
 def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
