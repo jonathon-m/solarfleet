@@ -22,10 +22,10 @@ def parse_timestamp(value: object) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
-def _wake_at(value: object) -> int | None:
+def _wake_after_seconds(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int):
         return None
-    if value <= 0:
+    if value < 60 or value > 86400:
         return None
     return value
 
@@ -40,14 +40,14 @@ def evaluate_permission(payload: object, *, machine_id: str, now: datetime) -> V
         return Verdict.deny("Controller clock had no timezone, so the lease was rejected.")
 
     shutdown = payload.get("shutdown_requested") is True
-    wake_at = _wake_at(payload.get("wake_at"))
+    wake_after = _wake_after_seconds(payload.get("wake_after_seconds"))
     reason = payload.get("reason")
     if not isinstance(reason, str) or not reason.strip():
         reason = "Mining is not permitted."
     reason = reason.strip()[:300]
 
     if payload.get("allowed") is not True:
-        return Verdict.deny(reason, shutdown_requested=shutdown, wake_at=wake_at)
+        return Verdict.deny(reason, shutdown_requested=shutdown, wake_after_seconds=wake_after)
 
     expires = parse_timestamp(payload.get("lease_expires_at"))
     if expires is None:

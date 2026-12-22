@@ -199,6 +199,7 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
         token="fleet-token-unique",
         start_loop=False,
         state_file=str(tmp_path / "state.json"),
+        wol_dry_run=True,
     )
     app = create_app(settings, FleetService(settings))
     with TestClient(app) as client:
@@ -216,10 +217,10 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.36"
+    assert version == "0.2.37"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert "solfleet-client-update" in (root / "etc/sudoers.d/solfleet").read_text(encoding="utf-8")
-    assert not (root / "usr/lib/systemd/system-shutdown/solfleet-wol").exists()
+    assert (root / "usr/lib/systemd/system-shutdown/solfleet-wol").is_file()
     assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()
     project = (root / "opt/solfleet-src/pyproject.toml").read_text(encoding="utf-8")
     assert 'solfleet = "solfleet.cli:main"' in project

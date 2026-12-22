@@ -54,8 +54,10 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
     )
     assert "solfleet.miner_install" in installer
     shutdown = (out / "payload" / "solfleet-shutdown").read_text(encoding="utf-8")
-    assert "rtcwake -m no -t" in shutdown
-    assert not (out / "payload" / "solfleet-wol").exists()
+    assert "rtcwake -m no -s" in shutdown
+    wol = (out / "payload" / "solfleet-wol").read_text(encoding="utf-8")
+    assert "802-3-ethernet.wake-on-lan magic" in wol
+    assert "nmcli" in wol
     runtime = (out / "payload" / "solfleet-install-runtime").read_text(encoding="utf-8")
     assert "solfleet.runtime_install" in runtime
     assert "Before=solfleet-miner.service" not in miners
@@ -98,7 +100,7 @@ def test_repository_is_a_home_assistant_addon():
     assert "COPY src" in dockerfile
     assert (repo / "src" / "solfleet" / "cli.py").is_file()
     assert (repo / "run.sh").is_file()
-    assert 'version: "0.2.36"' in (repo / "config.yaml").read_text(encoding="utf-8")
+    assert 'version: "0.2.37"' in (repo / "config.yaml").read_text(encoding="utf-8")
 
 
 def test_stage_addon_is_buildable(tmp_path):

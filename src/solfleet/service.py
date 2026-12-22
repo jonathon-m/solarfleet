@@ -27,8 +27,10 @@ from solfleet.provisioning import (
     update_profile,
 )
 from solfleet.selection import select_workloads
-from solfleet.schedule import next_wake_unix
-from solfleet.hardware import canonical_mac
+from solfleet.wol import canonical_mac, send_magic_packet
+
+WAKE_RETRY_SECONDS = 30
+WAKE_TIMEOUT_SECONDS = 180
 
 logger = logging.getLogger("solfleet.orchestrator")
 
@@ -90,6 +92,10 @@ class FleetService:
         self.manual_flag: bool | None = True if settings.demo_mode else None
         self._seen_policy = False
         self._last_allowed = False
+        self._wol_at: dict[str, float] = {}
+        self._wol_until: dict[str, float] = {}
+        self._wol_operator: set[str] = set()
+        self._wol_gave_up: set[str] = set()
         self._ha_cache: Readings | None = None
         self._ha_cache_at = 0.0
         self._load()
@@ -125,6 +131,7 @@ class FleetService:
         self._mark_demo_seen()
         self._update_shutdown_timers(now_m)
         self._finish_forced_shutdowns()
+        self._maybe_wake(now_m)
         self._record_sample()
         self._log_policy()
         self._log_presence()
@@ -158,6 +165,11 @@ class FleetService:
         settings = self.settings
         if "idle_before_shutdown_seconds" in data:
             settings.idle_before_shutdown_seconds = float(data["idle_before_shutdown_seconds"])
+        if "wake_after_seconds" in data:
+            seconds = int(data["wake_after_seconds"])
+            if seconds < 60 or seconds > 86400:
+                raise ValueError("Wake delay must be from 60 to 86400 seconds.")
+            settings.wake_after_seconds = seconds
         self.log("Shutdown settings updated.")
 
     def update_client_setup(self, data: dict) -> None:
@@ -208,6 +220,15 @@ class FleetService:
         self._save()
         self.log(f"{machine.name} is set to {mode}.")
 
+    def wake(self, machine_id: str) -> None:
+        machine = self._require(machine_id)
+        if not machine.mac:
+            raise ValueError("This machine has no MAC address, so it cannot be woken.")
+        self._begin_wake(machine, time.monotonic(), operator=True)
+        if machine.origin == "demo":
+            machine.force_offline = False
+            machine.last_seen = utcnow()
+
     def request_shutdown(self, machine_id: str) -> None:
         machine = self._require(machine_id)
         machine.override = "deny"
@@ -256,8 +277,16 @@ class FleetService:
         nominal = payload.get("nominal_watts")
         if isinstance(nominal, (int, float)) and not isinstance(nominal, bool) and nominal > 0:
             machine.nominal_watts = float(nominal)
+        reported_link = payload.get("link")
+        if reported_link in {"wired", "wifi"}:
+            machine.link = reported_link
+        reported_wol = payload.get("wol_mac")
         reported_mac = payload.get("mac")
-        if isinstance(reported_mac, str) and reported_mac.strip():
+        if isinstance(reported_wol, str) and reported_wol.strip():
+            self._remember_mac(machine, reported_wol, replace=True)
+        elif machine.link == "wired" and isinstance(reported_mac, str) and reported_mac.strip():
+            self._remember_mac(machine, reported_mac, replace=True)
+        elif isinstance(reported_mac, str) and reported_mac.strip():
             self._remember_mac(machine, reported_mac, replace=False)
         reported_version = payload.get("controller_version")
         if isinstance(reported_version, str) and reported_version.strip() == __version__:
@@ -314,6 +343,7 @@ class FleetService:
                 "demo": settings.demo_mode,
                 "thresholds": {
                     "idle_before_shutdown_seconds": settings.idle_before_shutdown_seconds,
+                    "wake_after_seconds": settings.wake_after_seconds,
                 },
             },
             "catalog": {"as_of": self.catalog.as_of, "note": self.catalog.note},
@@ -454,7 +484,8 @@ class FleetService:
             if machine.shutdown_forced:
                 shutdown = True
             elif (
-                machine.shutdown_armed_at is not None
+                machine.link == "wired"
+                and machine.shutdown_armed_at is not None
                 and time.monotonic() - machine.shutdown_armed_at >= self.settings.idle_before_shutdown_seconds
             ):
                 shutdown = True
@@ -490,7 +521,7 @@ class FleetService:
             "lease_expires_at": lease,
             "power_limit_watts": limit,
             "shutdown_requested": bool(evaluation.shutdown) and not evaluation.allowed,
-            "wake_at": next_wake_unix(utcnow()),
+            "wake_after_seconds": int(self.settings.wake_after_seconds),
             "issued_at": iso(now),
             "controller_version": __version__,
             "update_requested": bool(machine is not None and machine.update_requested),
@@ -566,6 +597,92 @@ class FleetService:
             else:
                 machine.shutdown_armed_at = None
 
+    def _maybe_wake(self, now_m: float) -> None:
+        for machine in self.machines.values():
+            machine_id = machine.machine_id
+            if self._online(machine):
+                self._clear_wake(machine_id)
+                continue
+            until = self._wol_until.get(machine_id)
+            if until is not None:
+                if now_m >= until:
+                    self._wol_until.pop(machine_id, None)
+                    self._wol_operator.discard(machine_id)
+                    self._wol_gave_up.add(machine_id)
+                    self.log(
+                        f"Wake-on-LAN for {machine.name} timed out. The machine did not come online."
+                    )
+                    continue
+                if machine_id not in self._wol_operator and not (
+                    machine.wake_on_permit
+                    and self._wants(machine)
+                    and machine_id in self._fitting_ids()
+                ):
+                    self._clear_wake(machine_id)
+                    continue
+                last = self._wol_at.get(machine_id, 0)
+                if now_m - last < WAKE_RETRY_SECONDS:
+                    continue
+                self._send_wol(machine, operator=machine_id in self._wol_operator)
+                self._wol_at[machine_id] = now_m
+                continue
+            if machine_id in self._wol_gave_up:
+                if not (
+                    machine.wake_on_permit
+                    and self._wants(machine)
+                    and machine_id in self._fitting_ids()
+                ):
+                    self._wol_gave_up.discard(machine_id)
+                continue
+            if not machine.wake_on_permit or not machine.mac:
+                continue
+            if not (self._wants(machine) and machine_id in self._fitting_ids()):
+                continue
+            self._begin_wake(machine, now_m, operator=False)
+
+    def _begin_wake(self, machine: Machine, now_m: float, *, operator: bool) -> None:
+        self._send_wol(machine, operator=operator)
+        self._wol_at[machine.machine_id] = now_m
+        self._wol_until[machine.machine_id] = now_m + WAKE_TIMEOUT_SECONDS
+        self._wol_gave_up.discard(machine.machine_id)
+        if operator:
+            self._wol_operator.add(machine.machine_id)
+        else:
+            self._wol_operator.discard(machine.machine_id)
+
+    def _clear_wake(self, machine_id: str) -> None:
+        self._wol_at.pop(machine_id, None)
+        self._wol_until.pop(machine_id, None)
+        self._wol_operator.discard(machine_id)
+        self._wol_gave_up.discard(machine_id)
+
+    def _send_wol(self, machine: Machine, *, operator: bool) -> None:
+        try:
+            destinations = send_magic_packet(
+                machine.mac or "",
+                machine.broadcast,
+                machine.port,
+                dry_run=self.settings.wol_dry_run,
+            )
+        except OSError as exc:
+            self.log(f"Wake-on-LAN for {machine.name} failed. {exc}", "error")
+            if operator:
+                raise ValueError(str(exc)) from exc
+            return
+        where = ", ".join(destinations) if destinations else machine.broadcast
+        if self.settings.wol_dry_run:
+            message = (
+                f"Recorded a Wake-on-LAN packet for {machine.name} ({machine.mac}) via {where}. "
+                "It was not put on the network because wol_dry_run is on."
+            )
+        else:
+            message = f"Sent a Wake-on-LAN packet to {machine.name} ({machine.mac}) via {where}."
+            if not any("ethernet" in item for item in destinations):
+                message += " No Ethernet frame was sent. A wired port on this machine was not used."
+        if operator and not (self._wants(machine) and machine.machine_id in self._fitting_ids()):
+            message += " Mining permission is off, so the machine should boot and stay idle."
+        self.log(message)
+
     def _record_sample(self) -> None:
         self.samples.append(
             {
@@ -621,7 +738,7 @@ class FleetService:
         machine.wake_on_permit = True
         self._save()
         if previous:
-            self.log(f"MAC address for {machine.name} changed from {previous} to {mac}.")
+            self.log(f"Wake address for {machine.name} changed from {previous} to {mac}.")
 
     def _require(self, machine_id: str) -> Machine:
         try:

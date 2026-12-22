@@ -23,6 +23,7 @@ def _settings(tmp_path, **overrides):
         expose_demo_token=False,
         start_loop=False,
         state_file=str(tmp_path / "state.json"),
+        wol_dry_run=True,
         shutdown_when_revoked=False,
         idle_before_shutdown_seconds=0,
     )
@@ -50,7 +51,7 @@ def test_permission_and_status_round_trip(tmp_path):
         body = allowed.json()
         assert body["allowed"] is True
         assert body["machine_id"] == "rig-live"
-        assert isinstance(body["wake_at"], int)
+        assert body["wake_after_seconds"] == 900
         lease = datetime.fromisoformat(body["lease_expires_at"].replace("Z", "+00:00"))
         assert lease > utcnow()
 
@@ -244,7 +245,7 @@ def test_mining_off_shuts_the_machine_down_even_if_the_old_option_is_false(tmp_p
     assert stopped["shutdown_requested"] is True
 
 
-def test_wifi_machine_powers_off_when_mining_stops(tmp_path):
+def test_wifi_machine_stays_idle_when_mining_stops(tmp_path):
     _app_tuple = _app(tmp_path, idle_before_shutdown_seconds=30)
     service = _app_tuple[1]
     service.register("rig-wifi", name="WiFi", nominal_watts=100, origin="client")
@@ -258,8 +259,34 @@ def test_wifi_machine_powers_off_when_mining_stops(tmp_path):
     service.tick()
     stopped = service.permission_document("rig-wifi")
     assert stopped["allowed"] is False
-    assert stopped["shutdown_requested"] is True
-    assert isinstance(stopped["wake_at"], int)
+    assert stopped["shutdown_requested"] is False
+    card = next(item for item in service.overview()["machines"] if item["machine_id"] == "rig-wifi")
+    assert card["link"] == "wifi"
+    assert card["shutdown_requested"] is False
+    service.request_shutdown("rig-wifi")
+    assert service.permission_document("rig-wifi")["shutdown_requested"] is True
+
+
+def test_wired_check_in_replaces_a_wifi_wake_address(tmp_path):
+    _app_tuple = _app(tmp_path)
+    service = _app_tuple[1]
+    service.ingest_status(
+        "rig-a",
+        {"machine_id": "rig-a", "name": "A", "mac": "11:22:33:44:55:66", "link": "wifi"},
+    )
+    assert service.machines["rig-a"].mac == "11:22:33:44:55:66"
+    service.ingest_status(
+        "rig-a",
+        {
+            "machine_id": "rig-a",
+            "name": "A",
+            "mac": "11:22:33:44:55:66",
+            "wol_mac": "aa:bb:cc:dd:ee:ff",
+            "link": "wired",
+        },
+    )
+    assert service.machines["rig-a"].mac == "aa:bb:cc:dd:ee:ff"
+    assert any("aa:bb:cc:dd:ee:ff" in event["message"] for event in service.events)
 
 
 def test_operator_shutdown_sets_the_flag(tmp_path):
@@ -402,9 +429,6 @@ def test_addon_options_keep_only_the_mining_sensor(tmp_path):
     assert mapped["wallets"]["RVN"] == ""
     assert mapped["reserve_cores"] == 0
     assert mapped["client_poll_seconds"] == 20
-    assert mapped["idle_before_shutdown_seconds"] == 900
-    assert options_to_mapping({"idle_before_shutdown_seconds": 300}, token="abc")["idle_before_shutdown_seconds"] == 900
-    assert options_to_mapping({"idle_before_shutdown_seconds": 120}, token="abc")["idle_before_shutdown_seconds"] == 120
     assert mapped["pools"]["XMR"] == "mine.c3pool.com:13333"
     assert mapped["pools"]["RVN"] == "rvn.2miners.com:6060"
     assert "ERG" not in mapped["wallets"]

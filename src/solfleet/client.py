@@ -17,10 +17,11 @@ from solfleet.hardware import (
     detect_hardware,
     read_cpu_temperature,
     read_gpu_temperatures,
+    read_link,
     read_primary_mac,
+    read_wol_mac,
 )
 from solfleet.miners import MinerSupervisor, argv_for, waiting_detail
-from solfleet.schedule import next_wake_unix
 from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.provisioning import apply_client_setup
@@ -340,8 +341,8 @@ class Controller:
         logger.info("powering off because mining permission was withdrawn")
         command = list(self.settings.shutdown_command)
         if command and str(command[-1]).endswith("solfleet-shutdown"):
-            wake_at = self.verdict.wake_at or next_wake_unix(self.clock())
-            command.append(str(int(wake_at)))
+            seconds = self.verdict.wake_after_seconds or 900
+            command.append(str(int(seconds)))
         subprocess.Popen(command)
         self._shutdown_sent = True
 
@@ -368,6 +369,8 @@ class Controller:
             },
             "nominal_watts": self.settings.nominal_watts,
             "mac": self._reported_mac(),
+            "wol_mac": self._reported_wol_mac(),
+            "link": self._reported_link(),
             "hardware": self._hardware_report(),
             "permission_allowed": self.verdict.allowed,
             "permission_reason": self.verdict.reason,
@@ -380,6 +383,16 @@ class Controller:
         if self.settings.simulate or self.settings.fixture:
             return None
         return read_primary_mac()
+
+    def _reported_wol_mac(self) -> str | None:
+        if self.settings.simulate or self.settings.fixture:
+            return None
+        return read_wol_mac()
+
+    def _reported_link(self) -> str | None:
+        if self.settings.simulate or self.settings.fixture:
+            return None
+        return read_link()
 
     def _hardware_report(self) -> dict | None:
         if self.inventory is None:

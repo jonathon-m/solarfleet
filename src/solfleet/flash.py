@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.36"',
+                'version = "0.2.37"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -453,6 +453,7 @@ def build_plan(
                 "python3",
                 "python3-venv",
                 "python3-pip",
+                "ethtool",
                 "pciutils",
                 "curl",
                 "ca-certificates",
@@ -501,6 +502,8 @@ def build_plan(
     _write(payload / "secrets.yaml", yaml.safe_dump(secrets_doc, sort_keys=False), 0o600)
     for name, mode in (
         ("provision.sh", 0o755),
+        ("solfleet-wol", 0o755),
+        ("solfleet-wol-shutdown", 0o755),
         ("solfleet-shutdown", 0o755),
         ("sudoers", 0o440),
         ("solfleet-miner.service", 0o644),
@@ -510,7 +513,9 @@ def build_plan(
         ("solfleet-client-update", 0o755),
         ("solfleet-runtime.service", 0o644),
         ("solfleet-update.service", 0o644),
+        ("solfleet-wol.service", 0o644),
         ("solfleet-firstboot.service", 0o644),
+        ("70-wol.rules", 0o644),
     ):
         _write(payload / name, _template(name), mode)
 
@@ -586,19 +591,20 @@ Read this plan before you boot the installer. Prefer the provision path below if
 
 On this PC, in the firmware setup:
 
-- Enable RTC alarm wake (sometimes called Resume by Alarm or RTC Alarm Power On), so the PC can start itself at 7:30 AM and every hour at half past.
+- Enable Wake-on-LAN (sometimes called PCIE wake or power-on by LAN) for the Ethernet port.
+- Enable RTC alarm wake (sometimes called Resume by Alarm or RTC Alarm Power On), so the PC can start itself on the Solfleet wake schedule.
 - Restore power after an AC loss, if you want the PC to come back when the circuit returns.
 - Prefer wired Ethernet. Leave the installer on a network that can reach the orchestrator at `{orchestrator_url}`.
 - Boot the installer USB first, then the internal disk.
 
 ## 2. Network
 
-Keep the mining PCs on the same LAN as Home Assistant so they can check in.
+Keep the mining PCs on the same LAN as Home Assistant so Wake-on-LAN broadcasts arrive.
 
 - Give `{hostname}` a DHCP reservation so the address stays put.
 - Use a gigabit Ethernet port where you have one.
 - An old router can be reused as a switch. Put it in access-point or bridge mode, or turn its DHCP server and routing off, and connect the upstream network to a LAN port rather than the WAN port.
-- Do not create a second subnet unless you mean to. Each PC has to reach the orchestrator.
+- Do not create a second subnet unless you mean to. The orchestrator has to reach each PC, and Wake-on-LAN has to be able to broadcast to it.
 
 ## 3. Install Ubuntu Server 24.04 LTS
 
@@ -630,9 +636,15 @@ The controller runs as `ssmf`, not as root. The only root command it may run is 
 - On first boot the PC installs the GPU runtime itself. NVIDIA gets the Ubuntu compute driver and `nvidia-smi`. A GTX 10-series card gets the proprietary 580 driver. AMD gets the OpenCL runtime. The PC reboots if the new driver needs it.
 - A GPU that still has no runtime after that attempt is reported and not used.
 
-## 6. Scheduled start
+## 6. Wake-on-LAN persistence
 
-The PC starts itself from the RTC alarm. The first start is 7:30 AM Sydney time, then every hour at half past through 11:30 AM. If mining is not allowed, the PC waits 15 minutes and powers off, after setting the alarm for the next start. Wi-Fi and Ethernet use the same rule. The firmware option is often called Resume by Alarm or RTC Alarm Power On.
+`provision.sh` installs a boot service, a udev rule, and a shutdown script that enable Wake-on-LAN magic packets on physical Ethernet. The service runs `ethtool -s <iface> wol g` and turns on PCI wakeup. When NetworkManager is present, it stores `802-3-ethernet.wake-on-lan magic` on each wired connection. The shutdown script runs again after NetworkManager has stopped, because that is when the card is often put back to sleep. Check after reboot:
+
+```
+sudo ethtool <interface> | grep Wake
+```
+
+You want `Wake-on: g`.
 
 ## 7. First boot checks
 

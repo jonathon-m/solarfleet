@@ -35,7 +35,7 @@ from solfleet.flash import (
     stored_plan_zip,
 )
 from solfleet.service import FleetService
-from solfleet.hardware import canonical_mac
+from solfleet.wol import canonical_mac
 
 logger = logging.getLogger("solfleet.http")
 
@@ -49,6 +49,7 @@ class DemoFlagIn(BaseModel):
 class ThresholdIn(BaseModel):
     shutdown_when_revoked: bool | None = None
     idle_before_shutdown_seconds: float | None = None
+    wake_after_seconds: int | None = None
 
 
 class MachineIn(BaseModel):
@@ -396,6 +397,18 @@ def create_app(
             fleet.set_override(machine_id, body.mode)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Unknown machine.") from exc
+        fleet.tick()
+        return fleet.overview()
+
+    @app.post("/api/machines/{machine_id}/wake")
+    async def wake(machine_id: str, request: Request):
+        _require_dashboard(request, settings)
+        try:
+            fleet.wake(machine_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Unknown machine.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         fleet.tick()
         return fleet.overview()
 

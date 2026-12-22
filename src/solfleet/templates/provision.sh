@@ -22,7 +22,7 @@ usermod -aG render,video ssmf || true
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y python3 python3-venv python3-pip pciutils curl ca-certificates openssh-server util-linux
+apt-get install -y python3 python3-venv python3-pip ethtool pciutils curl ca-certificates openssh-server
 
 install -d -m 0755 /opt/solfleet-src /opt/solfleet
 cp -a "${APP}/." /opt/solfleet-src/
@@ -43,6 +43,7 @@ if [[ ! -f /etc/solfleet/secrets/client.yaml ]]; then
   install -m 0600 -o ssmf -g ssmf "${ROOT}/secrets.yaml" /etc/solfleet/secrets/client.yaml
 fi
 
+install -m 0755 "${ROOT}/solfleet-wol" /usr/local/sbin/solfleet-wol
 install -m 0755 "${ROOT}/solfleet-shutdown" /usr/local/sbin/solfleet-shutdown
 install -m 0755 "${ROOT}/solfleet-install-miners" /usr/local/sbin/solfleet-install-miners
 install -m 0755 "${ROOT}/solfleet-install-runtime" /usr/local/sbin/solfleet-install-runtime
@@ -52,9 +53,15 @@ install -m 0644 "${ROOT}/solfleet-miner.service" /etc/systemd/system/solfleet-mi
 install -m 0644 "${ROOT}/solfleet-miners.service" /etc/systemd/system/solfleet-miners.service
 install -m 0644 "${ROOT}/solfleet-runtime.service" /etc/systemd/system/solfleet-runtime.service
 install -m 0644 "${ROOT}/solfleet-update.service" /etc/systemd/system/solfleet-update.service
+install -m 0644 "${ROOT}/solfleet-wol.service" /etc/systemd/system/solfleet-wol.service
+install -m 0644 "${ROOT}/70-wol.rules" /etc/udev/rules.d/70-solfleet-wol.rules
+install -d -m 0755 /usr/lib/systemd/system-shutdown
+install -m 0755 "${ROOT}/solfleet-wol-shutdown" /usr/lib/systemd/system-shutdown/solfleet-wol
+
 systemctl daemon-reload
-systemctl disable --now solfleet-wol.service >/dev/null 2>&1 || true
-rm -f /etc/systemd/system/solfleet-wol.service /etc/udev/rules.d/70-solfleet-wol.rules /usr/lib/systemd/system-shutdown/solfleet-wol /usr/local/sbin/solfleet-wol
+udevadm control --reload-rules || true
+systemctl enable solfleet-wol.service
+systemctl restart solfleet-wol.service || true
 systemctl enable solfleet-update.service
 systemctl enable solfleet-runtime.service
 systemctl enable solfleet-miners.service

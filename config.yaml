@@ -1,5 +1,5 @@
 name: Solfleet
-version: "0.2.36"
+version: "0.2.37"
 slug: solfleet
 description: Permit a mining fleet only while a Home Assistant sensor says mining is allowed.
 arch:
@@ -18,7 +18,8 @@ hassio_api: true
 options:
   lease_seconds: 60
   mining_allowed_sensor: binary_sensor.mining_allowed
-  idle_before_shutdown_seconds: 900
+  idle_before_shutdown_seconds: 300
+  wake_after_seconds: 900
   token: ""
   demo_mode: false
   wallet_xmr: ""
@@ -37,6 +38,7 @@ schema:
   lease_seconds: int(15,3600)
   mining_allowed_sensor: str
   idle_before_shutdown_seconds: int(0,86400)
+  wake_after_seconds: int(60,86400)
   token: password
   demo_mode: bool
   wallet_xmr: password
@@ -54,4 +56,4 @@ schema:
 ports:
   8741/tcp: 8741
 ports_description:
-  8741/tcp: Dashboard and fleet API. Ingress is the usual way in.
+  8741/tcp: Dashboard and fleet API. Ingress is the usual way in. Host networking is on so Wake-on-LAN can broadcast.

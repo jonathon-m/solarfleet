@@ -12,7 +12,7 @@ python3 -m venv .venv
 .venv/bin/solfleet serve --config config/orchestrator.dev.yaml --host 127.0.0.1 --port 8741
 ```
 
-Open `http://127.0.0.1:8741`. The dev config includes a local token (`solfleet-dev`) and three projected machines so the selector is visible before any hardware is plugged in. The demo starts with mining allowed. Machines start at 7:30 AM Sydney time and again every hour at half past through 11:30 AM.
+Open `http://127.0.0.1:8741`. The dev config includes a local token (`solfleet-dev`) and three projected machines so the selector is visible before any hardware is plugged in. The demo starts with mining allowed. Wake-on-LAN packets are recorded and not broadcast (`wol_dry_run`). A wake attempt resends every 30 seconds and stops after 3 minutes if the machine stays offline.
 
 In another shell, a live controller can report in. It uses a simulated miner and does not contact a pool:
 
@@ -43,7 +43,7 @@ solfleet flash plan \
 
 Read `build/rig-shed/FLASH_PLAN.md` before booting anything. The autoinstall seed erases the target disk. The path that keeps an existing Ubuntu install is `sudo bash payload/provision.sh`.
 
-That script creates an unprivileged `ssmf` user, installs the controller, downloads XMRig 6.27.0 and SRBMiner-MULTI 3.9.9 after checking their checksums, and starts the systemd service. The service comes up idle. A later boot installs a miner only when its file is missing or does not match the pin. The only root command `ssmf` may run is `/usr/local/sbin/solfleet-shutdown`.
+That script creates an unprivileged `ssmf` user, installs the controller, downloads XMRig 6.27.0 and SRBMiner-MULTI 3.9.9 after checking their checksums, enables Wake-on-LAN across reboots, and starts the systemd service. The service comes up idle. A later boot installs a miner only when its file is missing or does not match the pin. The only root command `ssmf` may run is `/usr/local/sbin/solfleet-shutdown`.
 
 The published builds are x86_64. On boot the PC installs the GPU runtime itself: the NVIDIA compute driver when an NVIDIA card is present, and the AMD OpenCL runtime when an AMD card is present. A GTX 750, GTX 900, GTX 10-series, or Titan V gets the proprietary 580 driver, which is the last branch those cards can use. It reboots if the new driver needs that. A GPU that still has no runtime after that attempt is reported and left idle.
 
@@ -67,7 +67,7 @@ Open the Solfleet panel and use **Flash a PC**. Enter the machine name. The inst
 
 The panel shows a hashrate only after the miner reports it. A catalog estimate is not shown. Under that, Pool shows the unpaid balance and progress toward the pool payout: 10 RVN at 2Miners, 0.005 XMR at C3Pool. If 2Miners has not seen a share, the panel says so and links to `https://rvn.2miners.com/account/` plus the saved Ravencoin address. That page opens only after the pool has seen a share. A Ravencoin wallet balance is shown once coins have been paid. Monero does not publish a wallet balance. The same figures stay in Home Assistant as `sensor.solfleet_rvn_unpaid`, `sensor.solfleet_xmr_unpaid`, and `sensor.solfleet_rvn_wallet`. The address itself is not sent.
 
-The panel is served on port 8741. Point `mining_allowed_sensor` at one entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. Any other state, including a missing sensor, keeps mining off.
+Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. The panel is served on port 8741. Point `mining_allowed_sensor` at one entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. Any other state, including a missing sensor, keeps mining off.
 
 Put the mining PCs on the same LAN as Home Assistant. If an old router is reused as a switch, disable its DHCP server and connect the upstream network to a LAN port.
 
@@ -75,7 +75,7 @@ Put the mining PCs on the same LAN as Home Assistant. If an old router is reused
 
 The controller polls `GET /api/v1/permission/{machine_id}` with the fleet token. Mining starts only when `allowed` is boolean `true`, the machine id matches, and `lease_expires_at` is a future timestamp. A missing body, a string `"true"`, a lease for another machine, an expired lease, or a failed request all stop the miners. The dev lease is 45 seconds. The example config uses 60.
 
-Revoking permission stops the miner. After 15 minutes the orchestrator asks the machine to shut down, and the client powers off only once the miner has exited. Before power-off, the PC sets an RTC alarm for the next start: 7:30 AM Sydney time, then every hour at half past through 11:30 AM. Wi-Fi and Ethernet machines follow the same rule. The dev bench refuses remote shutdown so this computer cannot be switched off by the dashboard.
+Revoking permission stops the miner. After the idle delay the orchestrator asks a wired machine to shut down, and the client powers off only once the miner has exited. Before power-off, the PC sets an RTC alarm so it wakes on the schedule in `wake_after_seconds`. A machine on Wi-Fi stays idle. When mining is allowed again, Wake-on-LAN also sends an Ethernet magic frame from each wired port on the orchestrator, aimed at the mining PC's wired MAC. The dev bench refuses remote shutdown so this computer cannot be switched off by the dashboard.
 
 ## Workload choice
 

@@ -34,16 +34,6 @@ def _xmr_pool(value: object) -> str:
     return pool
 
 
-def _idle_before_shutdown(value: object) -> float:
-    """300 seconds was the previous default. The scheduled start waits 15 minutes."""
-    if value is None or value == "":
-        return 900
-    idle = float(value)
-    if idle == 300:
-        return 900
-    return idle
-
-
 def options_to_mapping(options: dict, *, token: str) -> dict:
     return {
         "listen_host": "0.0.0.0",
@@ -55,9 +45,11 @@ def options_to_mapping(options: dict, *, token: str) -> dict:
         "expose_demo_token": False,
         "allow_manual_readings": bool(options.get("demo_mode", False)),
         "shutdown_when_revoked": True,
-        "idle_before_shutdown_seconds": _idle_before_shutdown(options.get("idle_before_shutdown_seconds")),
+        "idle_before_shutdown_seconds": float(options.get("idle_before_shutdown_seconds", 300)),
+        "wake_after_seconds": int(options.get("wake_after_seconds", 900)),
         "offline_after_seconds": 30,
         "state_file": "/data/fleet-state.json",
+        "wol_dry_run": False,
         "start_loop": True,
         "ha_base_url": os.environ.get("HA_BASE_URL", "http://supervisor/core"),
         "ha_token": os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HA_TOKEN"),

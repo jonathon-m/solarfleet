@@ -9,7 +9,7 @@ from solfleet.permission import evaluate_permission, next_action
 from solfleet.policy import MiningFlagPolicy, flag_from_state
 from solfleet.safety import ThermalLimits, thermal_decision
 from solfleet.selection import reward_score, select_workloads
-from solfleet.schedule import next_wake
+from solfleet.wol import build_magic_packet
 
 
 def _now():
@@ -219,12 +219,12 @@ def test_next_action_stops_and_only_then_shuts_down():
             "allowed": False,
             "reason": "no",
             "shutdown_requested": True,
-            "wake_at": 1798000000,
+            "wake_after_seconds": 900,
         },
         machine_id="rig-a",
         now=now,
     )
-    assert deny.wake_at == 1798000000
+    assert deny.wake_after_seconds == 900
     assert next_action(verdict=allow, miners_running=False, now=now) == "start"
     assert next_action(verdict=deny, miners_running=True, now=now) == "stop"
     assert next_action(verdict=deny, miners_running=False, now=now) == "shutdown"
@@ -256,16 +256,46 @@ def test_thermal_pause_and_resume():
     assert unknown.block_cpu is False
 
 
-def test_next_wake_is_half_past_from_730_sydney():
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
+def test_magic_packet_layout():
+    packet = build_magic_packet("01:02:03:04:05:06")
+    assert packet[:6] == b"\xff" * 6
+    assert packet[6:] == bytes.fromhex("010203040506") * 16
 
-    sydney = ZoneInfo("Australia/Sydney")
-    assert next_wake(datetime(2026, 12, 22, 7, 10, tzinfo=sydney)).strftime("%H:%M") == "07:30"
-    assert next_wake(datetime(2026, 12, 22, 7, 30, tzinfo=sydney)).strftime("%H:%M") == "08:30"
-    assert next_wake(datetime(2026, 12, 22, 8, 5, tzinfo=sydney)).strftime("%H:%M") == "08:30"
-    assert next_wake(datetime(2026, 12, 22, 11, 10, tzinfo=sydney)).strftime("%H:%M") == "11:30"
-    assert next_wake(datetime(2026, 12, 22, 11, 30, tzinfo=sydney)).strftime("%d %H:%M") == "23 07:30"
-    assert next_wake(datetime(2026, 12, 22, 11, 40, tzinfo=sydney)).strftime("%d %H:%M") == "23 07:30"
-    assert next_wake(datetime(2026, 12, 22, 23, 40, tzinfo=sydney)).strftime("%d %H:%M") == "23 07:30"
-    assert next_wake(datetime(2026, 12, 23, 2, 10, tzinfo=sydney)).strftime("%H:%M") == "07:30"
+
+def test_ethernet_magic_frame_is_a_broadcast():
+    from solfleet.wol import ethernet_magic_frame
+
+    frame = ethernet_magic_frame("aa:bb:cc:dd:ee:ff", "01:02:03:04:05:06")
+    assert frame[:6] == b"\xff" * 6
+    assert frame[6:12] == bytes.fromhex("aabbccddeeff")
+    assert frame[12:14] == b"\x08\x42"
+    assert frame[14:20] == b"\xff" * 6
+    assert frame[20:] == bytes.fromhex("010203040506") * 16
+
+
+def test_wired_interfaces_skip_virtual_and_wifi(tmp_path):
+    from solfleet.wol import wired_interfaces
+
+    net = tmp_path / "net"
+    for name in ("lo", "docker0", "enp3s0", "wlp2s0"):
+        iface = net / name
+        iface.mkdir(parents=True)
+        (iface / "address").write_text("aa:bb:cc:dd:ee:01\n", encoding="utf-8")
+    (net / "enp3s0" / "device").mkdir()
+    (net / "enp3s0" / "address").write_text("aa:bb:cc:dd:ee:10\n", encoding="utf-8")
+    (net / "wlp2s0" / "device").mkdir()
+    (net / "wlp2s0" / "wireless").mkdir()
+    assert wired_interfaces(net) == [("enp3s0", "aa:bb:cc:dd:ee:10")]
+
+
+def test_wake_uses_each_lan_broadcast(monkeypatch):
+    from solfleet import wol
+
+    monkeypatch.setattr(
+        wol,
+        "lan_broadcasts",
+        lambda root=None: [("enp1s0", "192.168.1.20", "192.168.1.255")],
+    )
+    assert wol.wake_targets() == [("192.168.1.20", "192.168.1.255")]
+    assert wol.wake_targets("10.0.0.255") == [(None, "10.0.0.255")]
+    assert wol.directed_broadcast("192.168.4.20", "255.255.255.0") == "192.168.4.255"
