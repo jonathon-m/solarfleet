@@ -387,6 +387,8 @@ class FleetService:
             presence = state
         else:
             presence = "idle"
+        if presence == "mining" and not projected and not error:
+            error = _missing_rate_reason(workloads, (machine.payload or {}).get("controller_version"))
         age = self._age(machine)
         return {
             "machine_id": machine.machine_id,
@@ -853,3 +855,28 @@ class FleetService:
             encoding="utf-8",
         )
         path.chmod(0o600)
+
+
+def _missing_rate_reason(workloads: list, controller_version: object) -> str | None:
+    missing = [
+        item for item in workloads
+        if isinstance(item, dict) and (item.get("source") != "miner" or item.get("hashrate") is None)
+    ]
+    if not missing:
+        return None
+    names = []
+    for item in missing:
+        name = str(item.get("coin_name") or item.get("coin") or "A miner")
+        if name not in names:
+            names.append(name)
+    label = " and ".join(names)
+    old = not controller_version or any(item.get("source") in {None, "estimate"} for item in missing)
+    if old:
+        return (
+            f"{label} has no reported rate. This PC is still on the earlier controller, "
+            "which did not read the miner. Restart the PC so it updates."
+        )
+    detail = next((str(item.get("detail")) for item in missing if item.get("detail")), "")
+    if detail:
+        return f"{label} has not reported a rate. {detail}"
+    return f"{label} has not reported a rate yet."

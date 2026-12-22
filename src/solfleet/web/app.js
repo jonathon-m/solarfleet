@@ -92,7 +92,7 @@ function workloadList(items, empty, live) {
     const right = document.createElement("span");
     right.textContent = item.source === "miner" && item.hashrate != null
       ? rate(item.hashrate, item.unit)
-      : live ? "No rate yet" : "";
+      : live ? (item.detail || "No rate yet") : "";
     const device = document.createElement("small");
     device.textContent = item.device || "";
     left.append(document.createElement("br"), device);

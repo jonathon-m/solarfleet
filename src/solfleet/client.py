@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 
+from solfleet import __version__
 from solfleet.catalog import load_catalog
 from solfleet.config import ClientSettings, utcnow
 from solfleet.fixtures import load_fixture
@@ -274,7 +275,7 @@ class Controller:
             self.state = "idle"
         elif action == "start" and not (thermal.block_cpu and thermal.block_gpu):
             launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
-            self.last_error = launch_error
+            self.last_error = launch_error or self._unreported_reason()
             self.state = "mining" if self.supervisor.any_running() else "idle"
             if thermal.messages and not self.supervisor.any_running():
                 self.state = "paused"
@@ -293,6 +294,16 @@ class Controller:
             self.last_error = self.inventory_error
         self.transport.report(self.status())
         return action
+
+    def _unreported_reason(self) -> str | None:
+        waiting = []
+        miners = getattr(self.supervisor, "miners", {})
+        for miner in miners.values():
+            if miner.running and miner.hashrate is None:
+                detail = miner._problem or miner._last_line
+                name = miner.choice.coin_name
+                waiting.append(f"{name} has not reported a rate. {detail}" if detail else f"{name} has not reported a rate yet.")
+        return " ".join(waiting) or None
 
     def _shutdown(self) -> None:
         if self._shutdown_sent:
@@ -317,6 +328,7 @@ class Controller:
             "simulated": self.settings.simulate,
             "controller_healthy": healthy,
             "error": self.last_error,
+            "controller_version": __version__,
             "hardware_summary": hardware,
             "selection_summary": summary,
             "selection_notes": notes,

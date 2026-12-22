@@ -73,6 +73,8 @@ def test_permission_and_status_round_trip(tmp_path):
         machine = next(item for item in overview["machines"] if item["machine_id"] == "rig-live")
         assert machine["presence"] == "mining"
         assert machine["name"] == "Live"
+        assert "no reported rate" in (machine["error"] or "")
+        assert "Restart the PC" in machine["error"]
 
         service.set_mining_allowed(False)
         service.tick()

@@ -310,6 +310,9 @@ class MinerSupervisor:
                     "hashrate": miner.hashrate,
                     "unit": miner.unit,
                     "source": "miner" if miner.hashrate is not None else "unreported",
+                    "detail": None if miner.hashrate is not None else (
+                        miner._problem or miner._last_line or "Waiting for the miner to report a rate."
+                    ),
                     "pid": miner.pid,
                     "draw_watts": choice.estimated_draw_watts,
                 }
