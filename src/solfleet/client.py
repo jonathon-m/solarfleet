@@ -159,6 +159,7 @@ class Controller:
         self.cpu_blocked = False
         self.gpu_blocked = False
         self._shutdown_sent = False
+        self._update_started = False
         if self.inventory is None and self.inventory_error is None:
             self._load_inventory()
         self._inventory_locked = inventory is not None
@@ -236,6 +237,8 @@ class Controller:
                 note = None
             if note:
                 logger.info(note)
+            if isinstance(payload, dict):
+                self._maybe_update(payload)
 
         if self.inventory is None:
             self.supervisor.stop_all()
@@ -292,8 +295,31 @@ class Controller:
         if self.inventory_error:
             self.state = "error"
             self.last_error = self.inventory_error
+        if self._update_started:
+            self.last_error = "Updating the controller."
         self.transport.report(self.status())
         return action
+
+    def _maybe_update(self, payload: dict) -> None:
+        if self.settings.simulate or self.settings.fixture or self._update_started:
+            return
+        if payload.get("update_requested") is not True:
+            return
+        remote = payload.get("controller_version")
+        if not isinstance(remote, str) or remote.strip() == __version__:
+            return
+        self._update_started = True
+        self.last_error = "Updating the controller."
+        self.transport.report(self.status())
+        try:
+            subprocess.Popen(
+                ["sudo", "-n", "/usr/local/sbin/solfleet-client-update"],
+                start_new_session=True,
+            )
+        except OSError as exc:
+            self._update_started = False
+            self.last_error = f"Could not start the controller update: {exc}"
+            logger.warning("controller update did not start: %s", exc)
 
     def _unreported_reason(self) -> str | None:
         waiting = []

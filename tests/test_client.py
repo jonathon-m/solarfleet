@@ -179,6 +179,37 @@ def test_older_machine_yaml_launches_the_installed_srbminer(tmp_path, monkeypatc
     assert "srbminer" in installed_miners(settings)
 
 
+def test_an_update_request_starts_the_controller_update(monkeypatch):
+    import subprocess
+
+    started = []
+    real_popen = subprocess.Popen
+
+    def fake_popen(argv, *args, **kwargs):
+        if argv and argv[0] == "sudo":
+            started.append(list(argv))
+            return None
+        return real_popen(argv, *args, **kwargs)
+
+    monkeypatch.setattr("solfleet.client.subprocess.Popen", fake_popen)
+    now = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
+    payload = _allow(now)
+    payload["update_requested"] = True
+    payload["controller_version"] = "0.2.99"
+    settings = _settings()
+    settings.simulate = False
+    controller = Controller(
+        settings,
+        transport=Transport(payload),
+        inventory=shed(),
+        supervisor=Supervisor(),
+        clock=lambda: now,
+    )
+    controller.step()
+    assert started == [["sudo", "-n", "/usr/local/sbin/solfleet-client-update"]]
+    assert controller.last_error == "Updating the controller."
+
+
 def test_missing_miner_binary_is_reported_instead_of_crashing():
     from solfleet.miners import MinerSupervisor
     from solfleet.models import WorkloadChoice

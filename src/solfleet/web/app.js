@@ -368,6 +368,7 @@ function renderMachine(machine) {
     ["deny", "Hold"],
     ["wake", "Wake"],
     ["shutdown", "Shut down"],
+    ["update", "Update"],
     ["remove", "Remove"],
   ]) {
     const button = document.createElement("button");
@@ -402,6 +403,17 @@ function renderMachine(machine) {
         button.title = "Shutdown already requested.";
       } else {
         button.title = "Hold this machine and power it off.";
+      }
+    }
+    if (action === "update") {
+      if (!machine.update_available) {
+        button.hidden = true;
+      } else if (machine.update_requested) {
+        button.disabled = true;
+        button.setAttribute("aria-pressed", "true");
+        button.title = "Updating the controller.";
+      } else {
+        button.title = "Install the current controller without restarting this PC.";
       }
     }
     if (action === "remove") {
@@ -598,6 +610,7 @@ $("machines").addEventListener("click", async (event) => {
       await api("api/machines/" + id + "/remove", {});
     } else if (action === "wake") await api("api/machines/" + id + "/wake", {});
     else if (action === "shutdown") await api("api/machines/" + id + "/shutdown", {});
+    else if (action === "update") await api("api/machines/" + id + "/update", {});
     else await api("api/machines/" + id + "/override", { mode: action });
     await refresh();
   } catch (error) {

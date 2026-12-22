@@ -11,6 +11,7 @@ from pathlib import Path
 
 import httpx
 
+from solfleet import __version__
 from solfleet.balances import BalanceCache, publish_home_assistant
 from solfleet.catalog import load_catalog
 from solfleet.config import OrchestratorSettings, iso, utcnow
@@ -74,6 +75,8 @@ class Machine:
     last_presence: str | None = None
     devices: dict | None = None
     link: str | None = None
+    update_requested: bool = False
+    update_requested_at: float | None = None
 
 
 class FleetService:
@@ -228,6 +231,20 @@ class FleetService:
         self._save()
         self.log(f"Shutdown requested for {machine.name}. Mining permission is held off.")
 
+    def request_update(self, machine_id: str) -> None:
+        machine = self._require(machine_id)
+        if machine.origin == "demo":
+            raise ValueError("A projected machine has no controller to update.")
+        if not self._online(machine):
+            raise ValueError("This PC is offline, so it cannot update.")
+        version = (machine.payload or {}).get("controller_version")
+        if isinstance(version, str) and version.strip() == __version__:
+            raise ValueError("This PC already has the current controller.")
+        machine.update_requested = True
+        machine.update_requested_at = time.monotonic()
+        self._save()
+        self.log(f"Controller update requested for {machine.name}.")
+
     def ingest_status(self, machine_id: str, payload: dict) -> None:
         if not isinstance(payload, dict):
             raise ValueError("Status must be an object.")
@@ -266,6 +283,10 @@ class FleetService:
             self._remember_mac(machine, reported_mac, replace=True)
         elif isinstance(reported_mac, str) and reported_mac.strip():
             self._remember_mac(machine, reported_mac, replace=False)
+        reported_version = payload.get("controller_version")
+        if isinstance(reported_version, str) and reported_version.strip() == __version__:
+            machine.update_requested = False
+            machine.update_requested_at = None
         devices = parse_devices(payload)
         if devices is not None and devices != machine.devices:
             machine.devices = devices
@@ -387,8 +408,23 @@ class FleetService:
             presence = state
         else:
             presence = "idle"
+        reported_version = (machine.payload or {}).get("controller_version") if machine.payload else None
+        if not isinstance(reported_version, str):
+            reported_version = None
         if presence == "mining" and not projected and not error:
-            error = _missing_rate_reason(workloads, (machine.payload or {}).get("controller_version"))
+            error = _missing_rate_reason(workloads, reported_version)
+        update_available = (
+            not projected
+            and online
+            and reported_version != __version__
+        )
+        if update_available and machine.update_requested and not _says_updating(error):
+            waited = time.monotonic() - (machine.update_requested_at or time.monotonic())
+            if waited > 90:
+                error = (
+                    "This PC did not start the update. Restart it once. "
+                    "After that, Update installs later versions without a restart."
+                )
         age = self._age(machine)
         return {
             "machine_id": machine.machine_id,
@@ -413,6 +449,9 @@ class FleetService:
             "workloads": workloads,
             "temps": temps,
             "error": error,
+            "controller_version": reported_version,
+            "update_available": update_available,
+            "update_requested": bool(machine.update_requested),
             "controller_healthy": healthy,
             "last_seen_age_seconds": age,
             "planned_workloads": machine.projection["workloads"] if machine.projection else [],
@@ -477,6 +516,8 @@ class FleetService:
             "power_limit_watts": limit,
             "shutdown_requested": bool(evaluation.shutdown) and not evaluation.allowed,
             "issued_at": iso(now),
+            "controller_version": __version__,
+            "update_requested": bool(machine is not None and machine.update_requested),
         }
         if machine is not None and machine.devices is not None:
             body["config"] = assign_config(self.settings, machine.devices)
@@ -819,7 +860,10 @@ class FleetService:
                 override=row.get("override") if row.get("override") in {"follow", "allow", "deny"} else "follow",
                 wake_on_permit=bool(row.get("wake_on_permit", True)),
                 origin=row.get("origin") if row.get("origin") in {"client", "demo"} else "client",
+                update_requested=row.get("update_requested") is True,
             )
+            if self.machines[machine_id].update_requested:
+                self.machines[machine_id].update_requested_at = time.monotonic()
             self.removed.discard(machine_id)
 
     def _save(self) -> None:
@@ -841,6 +885,7 @@ class FleetService:
                     "override": machine.override,
                     "wake_on_permit": machine.wake_on_permit,
                     "origin": machine.origin,
+                    "update_requested": machine.update_requested,
                 }
             )
         path.write_text(
@@ -855,6 +900,10 @@ class FleetService:
             encoding="utf-8",
         )
         path.chmod(0o600)
+
+
+def _says_updating(error: object) -> bool:
+    return isinstance(error, str) and "Updating the controller" in error
 
 
 def _missing_rate_reason(workloads: list, controller_version: object) -> str | None:

@@ -97,6 +97,7 @@ def apply_update_bundle(blob: bytes, *, root: Path = Path("/")) -> str:
             root / "usr/lib/systemd/system-shutdown/solfleet-wol",
             0o755,
         )
+        _install(templates / "sudoers", root / "etc/sudoers.d/solfleet", 0o440)
     return version
 
 

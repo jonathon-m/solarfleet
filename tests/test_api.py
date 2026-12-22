@@ -153,6 +153,42 @@ def test_machine_card_receives_a_running_install(tmp_path):
     assert card["installs"]["miners"] == "finished"
 
 
+def test_update_button_asks_an_old_controller_to_update(tmp_path):
+    app, service = _app(tmp_path)
+    service.register("rig-a", name="A", nominal_watts=100, origin="client")
+    service.machines["rig-a"].last_seen = utcnow()
+    service.ingest_status("rig-a", {
+        "machine_id": "rig-a",
+        "name": "A",
+        "state": "idle",
+        "controller_version": "0.2.31",
+    })
+    with TestClient(app) as client:
+        overview = client.get("/api/overview").json()
+        card = next(item for item in overview["machines"] if item["machine_id"] == "rig-a")
+        assert card["update_available"] is True
+        assert card["update_requested"] is False
+        response = client.post(
+            "/api/machines/rig-a/update",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+        )
+        assert response.status_code == 200
+        card = next(item for item in response.json()["machines"] if item["machine_id"] == "rig-a")
+        assert card["update_requested"] is True
+    document = service.permission_document("rig-a")
+    assert document["update_requested"] is True
+    from solfleet import __version__
+
+    assert document["controller_version"] == __version__
+    service.ingest_status("rig-a", {
+        "machine_id": "rig-a",
+        "name": "A",
+        "state": "idle",
+        "controller_version": __version__,
+    })
+    assert service.permission_document("rig-a")["update_requested"] is False
+
+
 def test_mining_off_shuts_the_machine_down_even_if_the_old_option_is_false(tmp_path):
     app, service = _app(tmp_path, idle_before_shutdown_seconds=30)
     service.register("rig-a", name="A", nominal_watts=100, origin="client")
