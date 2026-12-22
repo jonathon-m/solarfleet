@@ -339,7 +339,11 @@ class Controller:
             self.last_error = "Shutdown was requested. This controller is not configured to power off."
             return
         logger.info("powering off because mining permission was withdrawn")
-        subprocess.Popen(self.settings.shutdown_command)
+        command = list(self.settings.shutdown_command)
+        if command and str(command[-1]).endswith("solfleet-shutdown"):
+            seconds = self.verdict.wake_after_seconds or 900
+            command.append(str(int(seconds)))
+        subprocess.Popen(command)
         self._shutdown_sent = True
 
     def status(self) -> dict:

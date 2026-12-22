@@ -8,6 +8,7 @@ expose_demo_token: false
 allow_manual_readings: false
 shutdown_when_revoked: true
 idle_before_shutdown_seconds: 300
+wake_after_seconds: 900
 offline_after_seconds: 30
 state_file: /var/lib/solfleet/fleet-state.json
 wol_dry_run: false

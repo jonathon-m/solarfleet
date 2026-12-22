@@ -16,7 +16,7 @@ That token is stored by Home Assistant. Use a token for this repository, not a c
 
 ## Options
 
-Set `mining_allowed_sensor` to one Home Assistant entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. `off`, `false`, a missing entity, or any other value keeps mining off. A wired machine that is not allowed to mine stops its miner and then shuts down after the idle delay. A machine on Wi-Fi stops its miner and stays idle, because Wake-on-LAN cannot start it again. When the sensor turns mining back on, Wake-on-LAN starts a wired machine. Solfleet does not read solar, house, battery, grid, or a watt cap.
+Set `mining_allowed_sensor` to one Home Assistant entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. `off`, `false`, a missing entity, or any other value keeps mining off. A wired machine that is not allowed to mine stops its miner and then shuts down after the idle delay. Before it powers off, it sets the RTC alarm to wake after `wake_after_seconds` (15 minutes unless you change it). On that wake it checks in again. If mining is still off, it powers off and sets the next alarm. A machine on Wi-Fi stops its miner and stays idle. When the sensor turns mining back on, Wake-on-LAN also starts a wired machine. The board has to honor an RTC alarm for the scheduled wake. That firmware option is often called Resume by Alarm or RTC Alarm Power On. Solfleet does not read solar, house, battery, grid, or a watt cap.
 
 Set a fleet token, or leave it blank. A blank token is written to `/data/solfleet-token` on first start. Put that same token on every mining PC. The panel's flash plan does this for you.
 

@@ -46,6 +46,7 @@ def options_to_mapping(options: dict, *, token: str) -> dict:
         "allow_manual_readings": bool(options.get("demo_mode", False)),
         "shutdown_when_revoked": True,
         "idle_before_shutdown_seconds": float(options.get("idle_before_shutdown_seconds", 300)),
+        "wake_after_seconds": int(options.get("wake_after_seconds", 900)),
         "offline_after_seconds": 30,
         "state_file": "/data/fleet-state.json",
         "wol_dry_run": False,

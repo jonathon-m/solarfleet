@@ -49,6 +49,7 @@ class DemoFlagIn(BaseModel):
 class ThresholdIn(BaseModel):
     shutdown_when_revoked: bool | None = None
     idle_before_shutdown_seconds: float | None = None
+    wake_after_seconds: int | None = None
 
 
 class MachineIn(BaseModel):

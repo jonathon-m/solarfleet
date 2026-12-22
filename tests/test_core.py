@@ -214,10 +214,17 @@ def test_next_action_stops_and_only_then_shuts_down():
         now=now,
     )
     deny = evaluate_permission(
-        {"machine_id": "rig-a", "allowed": False, "reason": "no", "shutdown_requested": True},
+        {
+            "machine_id": "rig-a",
+            "allowed": False,
+            "reason": "no",
+            "shutdown_requested": True,
+            "wake_after_seconds": 900,
+        },
         machine_id="rig-a",
         now=now,
     )
+    assert deny.wake_after_seconds == 900
     assert next_action(verdict=allow, miners_running=False, now=now) == "start"
     assert next_action(verdict=deny, miners_running=True, now=now) == "stop"
     assert next_action(verdict=deny, miners_running=False, now=now) == "shutdown"

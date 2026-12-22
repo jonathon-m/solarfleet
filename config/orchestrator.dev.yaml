@@ -8,6 +8,7 @@ expose_demo_token: true
 allow_manual_readings: true
 shutdown_when_revoked: true
 idle_before_shutdown_seconds: 20
+wake_after_seconds: 900
 offline_after_seconds: 20
 state_file: ./var/fleet-state.json
 wol_dry_run: true

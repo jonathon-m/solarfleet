@@ -51,6 +51,7 @@ def test_permission_and_status_round_trip(tmp_path):
         body = allowed.json()
         assert body["allowed"] is True
         assert body["machine_id"] == "rig-live"
+        assert body["wake_after_seconds"] == 900
         lease = datetime.fromisoformat(body["lease_expires_at"].replace("Z", "+00:00"))
         assert lease > utcnow()
 

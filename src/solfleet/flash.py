@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.33"',
+                'version = "0.2.34"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -592,6 +592,7 @@ Read this plan before you boot the installer. Prefer the provision path below if
 On this PC, in the firmware setup:
 
 - Enable Wake-on-LAN (sometimes called PCIE wake or power-on by LAN) for the Ethernet port.
+- Enable RTC alarm wake (sometimes called Resume by Alarm or RTC Alarm Power On), so the PC can start itself on the Solfleet wake schedule.
 - Restore power after an AC loss, if you want the PC to come back when the circuit returns.
 - Prefer wired Ethernet. Leave the installer on a network that can reach the orchestrator at `{orchestrator_url}`.
 - Boot the installer USB first, then the internal disk.

@@ -165,6 +165,11 @@ class FleetService:
         settings = self.settings
         if "idle_before_shutdown_seconds" in data:
             settings.idle_before_shutdown_seconds = float(data["idle_before_shutdown_seconds"])
+        if "wake_after_seconds" in data:
+            seconds = int(data["wake_after_seconds"])
+            if seconds < 60 or seconds > 86400:
+                raise ValueError("Wake delay must be from 60 to 86400 seconds.")
+            settings.wake_after_seconds = seconds
         self.log("Shutdown settings updated.")
 
     def update_client_setup(self, data: dict) -> None:
@@ -338,6 +343,7 @@ class FleetService:
                 "demo": settings.demo_mode,
                 "thresholds": {
                     "idle_before_shutdown_seconds": settings.idle_before_shutdown_seconds,
+                    "wake_after_seconds": settings.wake_after_seconds,
                 },
             },
             "catalog": {"as_of": self.catalog.as_of, "note": self.catalog.note},
@@ -515,6 +521,7 @@ class FleetService:
             "lease_expires_at": lease,
             "power_limit_watts": limit,
             "shutdown_requested": bool(evaluation.shutdown) and not evaluation.allowed,
+            "wake_after_seconds": int(self.settings.wake_after_seconds),
             "issued_at": iso(now),
             "controller_version": __version__,
             "update_requested": bool(machine is not None and machine.update_requested),

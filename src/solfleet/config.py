@@ -36,6 +36,7 @@ class OrchestratorSettings:
     allow_manual_readings: bool = False
     shutdown_when_revoked: bool = True
     idle_before_shutdown_seconds: float = 300
+    wake_after_seconds: int = 900
     offline_after_seconds: float = 30
     state_file: str = "./var/fleet-state.json"
     wol_dry_run: bool = False

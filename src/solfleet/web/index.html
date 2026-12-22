@@ -100,9 +100,10 @@
 
     <details class="panel thresholds">
       <summary>When mining stops</summary>
-      <p class="fine">A wired machine that is not allowed to mine stops the miner, then powers off after this delay. A machine on Wi-Fi stops the miner and stays idle, because Wake-on-LAN cannot start it again. When mining is allowed again, an Ethernet magic frame is sent from each wired port on this machine. The log names that port.</p>
+      <p class="fine">A wired machine that is not allowed to mine stops the miner, then powers off after this delay. Before it powers off, it sets its clock alarm to wake after the wake delay. A machine on Wi-Fi stops the miner and stays idle. When mining is allowed again, an Ethernet magic frame is also sent from each wired port on this machine. The log names that port.</p>
       <form id="policy">
         <label>Idle before shutdown s <input name="idle_before_shutdown_seconds" type="number" min="0"></label>
+        <label>Wake after s <input name="wake_after_seconds" type="number" min="60" max="86400"></label>
         <button type="submit">Save shutdown settings</button>
       </form>
     </details>
@@ -114,6 +115,6 @@
 
   </main>
 
-  <script src="static/app.js?v=24"></script>
+  <script src="static/app.js?v=25"></script>
 </body>
 </html>

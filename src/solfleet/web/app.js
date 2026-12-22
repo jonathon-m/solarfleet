@@ -588,6 +588,7 @@ $("policy").addEventListener("submit", async (event) => {
   const form = event.currentTarget;
   const body = {
     idle_before_shutdown_seconds: Number(form.idle_before_shutdown_seconds.value),
+    wake_after_seconds: Number(form.wake_after_seconds.value),
   };
   try {
     await api("api/policy", body);

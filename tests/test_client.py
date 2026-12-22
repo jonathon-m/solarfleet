@@ -145,6 +145,38 @@ def test_client_applies_app_setup_and_stores_it_privately(tmp_path):
     assert settings.wallets == {"XMR": wallet}
 
 
+def test_shutdown_asks_the_pc_to_wake_on_the_schedule(monkeypatch):
+    now = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
+    started = []
+
+    def fake_popen(command, *args, **kwargs):
+        started.append(command)
+        return None
+
+    monkeypatch.setattr("solfleet.client.subprocess.Popen", fake_popen)
+    settings = _settings()
+    settings.allow_remote_shutdown = True
+    settings.shutdown_command = ["sudo", "-n", "/usr/local/sbin/solfleet-shutdown"]
+    transport = Transport(
+        {
+            "machine_id": "rig-a",
+            "allowed": False,
+            "reason": "Stop.",
+            "shutdown_requested": True,
+            "wake_after_seconds": 600,
+        }
+    )
+    controller = Controller(
+        settings,
+        transport=transport,
+        inventory=shed(),
+        supervisor=Supervisor(),
+        clock=lambda: now,
+    )
+    assert controller.step() == "shutdown"
+    assert started == [["sudo", "-n", "/usr/local/sbin/solfleet-shutdown", "600"]]
+
+
 def test_client_does_not_power_off_when_shutdown_is_disabled():
     now = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
     transport = Transport(

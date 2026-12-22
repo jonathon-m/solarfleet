@@ -217,7 +217,7 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.33"
+    assert version == "0.2.34"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert "solfleet-client-update" in (root / "etc/sudoers.d/solfleet").read_text(encoding="utf-8")
     assert (root / "usr/lib/systemd/system-shutdown/solfleet-wol").is_file()
