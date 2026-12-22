@@ -461,6 +461,7 @@ class FleetService:
             "controller_healthy": healthy,
             "last_seen_age_seconds": age,
             "planned_workloads": machine.projection["workloads"] if machine.projection else [],
+            "miner_logs": [] if projected else _plain_miner_logs((machine.payload or {}).get("miner_logs")),
             "setup": describe_setup(self.settings, machine.devices),
         }
 
@@ -911,6 +912,34 @@ class FleetService:
 
 def _says_updating(error: object) -> bool:
     return isinstance(error, str) and "Updating the controller" in error
+
+
+def _plain_miner_logs(value: object) -> list[dict]:
+    """Keep only the short log the controller is allowed to show."""
+    if not isinstance(value, list):
+        return []
+    rows = []
+    for item in value[:4]:
+        if not isinstance(item, dict):
+            continue
+        raw_lines = item.get("lines")
+        if not isinstance(raw_lines, list):
+            continue
+        lines = []
+        for line in raw_lines[:120]:
+            if isinstance(line, str) and line.strip():
+                lines.append(line.strip()[:220])
+        if not lines:
+            continue
+        coin_name = str(item.get("coin_name") or item.get("coin") or "Miner").strip()[:40] or "Miner"
+        rows.append(
+            {
+                "coin": str(item.get("coin") or "")[:12],
+                "coin_name": coin_name,
+                "lines": lines,
+            }
+        )
+    return rows
 
 
 def _plain_workload(item: object) -> object:

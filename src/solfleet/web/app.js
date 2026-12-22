@@ -251,7 +251,7 @@ function installMessages(installs) {
   return lines;
 }
 
-function renderMachine(machine) {
+function renderMachine(machine, openLogs) {
   const card = document.createElement("article");
   card.className = "bay " + machine.presence;
   const top = document.createElement("div");
@@ -330,6 +330,36 @@ function renderMachine(machine) {
     card.append(would);
   }
   card.append(loads, meta);
+  const logs = machine.miner_logs || [];
+  if (logs.length) {
+    const panel = document.createElement("details");
+    panel.className = "miner-log";
+    panel.dataset.id = machine.machine_id;
+    const summaryNode = document.createElement("summary");
+    summaryNode.textContent = "Miner log";
+    panel.append(summaryNode);
+    const note = document.createElement("p");
+    note.className = "hardware";
+    note.textContent = "The start of the current run and the latest lines. Older lines in the middle are dropped.";
+    panel.append(note);
+    for (const row of logs) {
+      const title = document.createElement("p");
+      title.className = "miner-log-title";
+      title.textContent = row.coin_name || row.coin || "Miner";
+      const pre = document.createElement("pre");
+      pre.textContent = (row.lines || []).join("\n");
+      panel.append(title, pre);
+    }
+    if (openLogs && openLogs.has(machine.machine_id)) {
+      panel.open = true;
+      const scrollTop = openLogs.get(machine.machine_id);
+      queueMicrotask(() => {
+        const pre = panel.querySelector("pre");
+        if (pre) pre.scrollTop = scrollTop;
+      });
+    }
+    card.append(panel);
+  }
   if (machine.error) {
     const error = document.createElement("p");
     error.className = "error-line";
@@ -475,6 +505,12 @@ function render(data) {
   ].filter(Boolean).join(" · ") || "No machines yet";
 
   const bay = $("machines");
+  const openLogs = new Map();
+  for (const panel of bay.querySelectorAll("details.miner-log")) {
+    if (!panel.open) continue;
+    const pre = panel.querySelector("pre");
+    openLogs.set(panel.dataset.id, pre ? pre.scrollTop : 0);
+  }
   bay.replaceChildren();
   if (!data.machines.length) {
     const empty = document.createElement("p");
@@ -482,7 +518,7 @@ function render(data) {
     empty.textContent = "No miners have reported in.";
     bay.append(empty);
   } else {
-    for (const machine of data.machines) bay.append(renderMachine(machine));
+    for (const machine of data.machines) bay.append(renderMachine(machine, openLogs));
   }
 
   const events = $("events");

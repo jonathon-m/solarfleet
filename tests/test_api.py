@@ -190,6 +190,36 @@ def test_update_button_asks_an_old_controller_to_update(tmp_path):
     assert service.permission_document("rig-a")["update_requested"] is False
 
 
+def test_overview_shows_a_short_miner_log(tmp_path):
+    _app_tuple = _app(tmp_path)
+    service = _app_tuple[1]
+    service.register("rig-a", name="A", origin="client")
+    service.machines["rig-a"].last_seen = utcnow()
+    long_line = "x" * 400
+    service.ingest_status(
+        "rig-a",
+        {
+            "machine_id": "rig-a",
+            "name": "A",
+            "state": "mining",
+            "miner_logs": [
+                {
+                    "coin": "RVN",
+                    "coin_name": "Ravencoin",
+                    "lines": ["Connected to rvn.2miners.com:6060", "Hashrate 0.00 H/s", long_line, ""],
+                },
+                {"coin": "XMR", "lines": "not a list"},
+            ],
+        },
+    )
+    logs = service.overview()["machines"][0]["miner_logs"]
+    assert logs[0]["coin_name"] == "Ravencoin"
+    assert logs[0]["lines"][0] == "Connected to rvn.2miners.com:6060"
+    assert logs[0]["lines"][1] == "Hashrate 0.00 H/s"
+    assert logs[0]["lines"][2] == "x" * 220
+    assert len(logs) == 1
+
+
 def test_share_stats_line_is_not_shown_as_the_ravencoin_rate(tmp_path):
     _app_tuple = _app(tmp_path)
     service = _app_tuple[1]

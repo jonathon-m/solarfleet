@@ -363,6 +363,7 @@ class Controller:
             "selection_summary": summary,
             "selection_notes": notes,
             "workloads": self.supervisor.snapshots(),
+            "miner_logs": self.supervisor.logs() if hasattr(self.supervisor, "logs") else [],
             "temps": {
                 "cpu_c": getattr(self, "_cpu_temp", None),
                 "gpus": getattr(self, "_gpu_temps", []),

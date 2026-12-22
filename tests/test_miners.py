@@ -1,8 +1,11 @@
 import time
 
 from solfleet.miners import (
+    LOG_HEAD_LINES,
+    LOG_TAIL_LINES,
     ManagedMiner,
     MinerSupervisor,
+    RecentLog,
     build_simulated,
     build_srbminer,
     build_xmrig,
@@ -180,6 +183,36 @@ def test_simulated_miner_starts_and_stops():
     finally:
         miner.stop()
     assert miner.running is False
+
+
+def test_recent_log_keeps_the_start_and_the_latest_lines():
+    log = RecentLog()
+    total = LOG_HEAD_LINES + LOG_TAIL_LINES + 15
+    for index in range(total):
+        log.add(f"line {index}")
+    lines = log.lines()
+    assert lines[0] == "line 0"
+    assert lines[LOG_HEAD_LINES - 1] == f"line {LOG_HEAD_LINES - 1}"
+    assert lines[LOG_HEAD_LINES] == "…"
+    assert lines[-1] == f"line {total - 1}"
+    assert "line 50" not in lines
+    assert len(lines) == LOG_HEAD_LINES + LOG_TAIL_LINES + 1
+
+
+def test_miner_log_is_kept_after_the_miner_stops():
+    choice = _choice()
+    miner = ManagedMiner(choice, build_simulated(choice))
+    supervisor = MinerSupervisor()
+    supervisor.miners[choice.workload_id] = miner
+    for _ in range(40):
+        if miner.log.lines():
+            break
+        time.sleep(0.05)
+    assert miner.log.lines()
+    supervisor.stop_all()
+    kept = supervisor.logs()
+    assert kept[0]["coin"] == "XMR"
+    assert kept[0]["lines"]
 
 
 def test_an_unreported_miner_does_not_publish_the_estimate():

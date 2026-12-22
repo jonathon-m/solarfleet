@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import threading
+from collections import deque
 
 from solfleet.models import WorkloadChoice
 
@@ -29,6 +30,38 @@ MINER_LOG = re.compile(r"^\[\d{4}-\d{2}-\d{2} ")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # 2Miners shows the rig name only up to 32 characters.
 RIG_ID_MAX = 32
+# Keep the start of a miner run and the latest lines. Older middle lines are dropped.
+LOG_HEAD_LINES = 40
+LOG_TAIL_LINES = 80
+LOG_LINE_CHARS = 220
+
+
+class RecentLog:
+    """A short miner log. The first lines and the latest lines are kept."""
+
+    def __init__(self) -> None:
+        self._head: list[str] = []
+        self._tail: deque[str] = deque(maxlen=LOG_TAIL_LINES)
+        self._count = 0
+
+    def add(self, line: str) -> None:
+        text = line.strip()[:LOG_LINE_CHARS]
+        if not text:
+            return
+        self._count += 1
+        if len(self._head) < LOG_HEAD_LINES:
+            self._head.append(text)
+        self._tail.append(text)
+
+    def lines(self) -> list[str]:
+        if self._count <= LOG_HEAD_LINES:
+            return list(self._head)
+        tail = list(self._tail)
+        if self._count <= LOG_TAIL_LINES:
+            return tail
+        if self._count <= LOG_HEAD_LINES + LOG_TAIL_LINES:
+            return self._head + tail[-(self._count - LOG_HEAD_LINES) :]
+        return self._head + ["…"] + tail
 
 
 class LaunchError(ValueError):
@@ -190,6 +223,7 @@ class ManagedMiner:
         self.failure: str | None = None
         self._last_line = ""
         self._problem = ""
+        self.log = RecentLog()
         self._master: int | None = None
         # SRBMiner writes nothing and exits when stdout is a pipe. A terminal keeps it mining.
         if choice.miner == "srbminer":
@@ -239,6 +273,7 @@ class ManagedMiner:
                 text = plain_line(line)
                 if text:
                     self._last_line = text
+                    self.log.add(text)
                     lowered = text.lower()
                     if any(word in lowered for word in ("error", "no gpu", "cannot", "failed", "unable")):
                         self._problem = text
@@ -279,6 +314,7 @@ class ManagedMiner:
 class MinerSupervisor:
     def __init__(self) -> None:
         self.miners: dict[str, ManagedMiner] = {}
+        self._kept_logs: dict[str, dict] = {}
 
     def any_running(self) -> bool:
         return any(miner.running for miner in self.miners.values())
@@ -295,6 +331,7 @@ class MinerSupervisor:
                 if not miner.running and miner.failure:
                     error = miner.failure
                 miner.stop()
+                self._remember_log(miner)
                 del self.miners[workload_id]
         for workload_id, choice in wanted.items():
             current = self.miners.get(workload_id)
@@ -314,7 +351,35 @@ class MinerSupervisor:
     def stop_all(self) -> None:
         for miner in list(self.miners.values()):
             miner.stop()
+            self._remember_log(miner)
         self.miners.clear()
+
+    def logs(self) -> list[dict]:
+        rows = []
+        live = set()
+        for miner in self.miners.values():
+            live.add(miner.choice.workload_id)
+            row = self._log_row(miner)
+            self._kept_logs[miner.choice.workload_id] = row
+            if row["lines"]:
+                rows.append(row)
+        for workload_id, row in self._kept_logs.items():
+            if workload_id not in live and row["lines"]:
+                rows.append(row)
+        return rows
+
+    def _remember_log(self, miner: ManagedMiner) -> None:
+        row = self._log_row(miner)
+        if row["lines"]:
+            self._kept_logs[miner.choice.workload_id] = row
+
+    def _log_row(self, miner: ManagedMiner) -> dict:
+        return {
+            "id": miner.choice.workload_id,
+            "coin": miner.choice.coin,
+            "coin_name": miner.choice.coin_name,
+            "lines": miner.log.lines(),
+        }
 
     def snapshots(self) -> list[dict]:
         rows = []
