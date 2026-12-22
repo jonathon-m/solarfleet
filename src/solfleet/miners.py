@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import pty
 import re
 import signal
 import subprocess
@@ -18,6 +19,9 @@ SRB_TOTAL = re.compile(
     r"Total:\s*([0-9]+(?:\.[0-9]+)?)\s*(kH/s|MH/s|GH/s|H/s)\b",
     re.IGNORECASE,
 )
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# 2Miners shows the rig name only up to 32 characters.
+RIG_ID_MAX = 32
 
 
 class LaunchError(ValueError):
@@ -72,6 +76,7 @@ def build_srbminer(
     _require(POOL_RE, pool, "Pool")
     _require(WALLET_RE, wallet, "Wallet")
     _require(WORKER_RE, worker, "Worker name")
+    worker = worker[:RIG_ID_MAX]
     if not devices:
         raise LaunchError("SRBMiner needs at least one GPU index.")
     return [
@@ -136,7 +141,12 @@ def argv_for(
     raise LaunchError(f"No launcher for miner {choice.miner}.")
 
 
+def plain_line(line: str) -> str:
+    return ANSI.sub("", line).strip()
+
+
 def parse_hashrate(line: str) -> tuple[float, str] | None:
+    line = plain_line(line)
     total = SRB_TOTAL.search(line)
     if total:
         return float(total.group(1)), total.group(2)
@@ -156,14 +166,32 @@ class ManagedMiner:
         self.unit: str = choice.hashrate_unit
         self.hashrate_source = "estimate"
         self.crashed = False
-        self.proc = subprocess.Popen(
-            argv,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            start_new_session=True,
-            bufsize=1,
-        )
+        self.failure: str | None = None
+        self._last_line = ""
+        self._problem = ""
+        self._master: int | None = None
+        # SRBMiner writes nothing and exits when stdout is a pipe. A terminal keeps it mining.
+        if choice.miner == "srbminer":
+            master, slave = pty.openpty()
+            self._master = master
+            self.proc = subprocess.Popen(
+                argv,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                start_new_session=True,
+                close_fds=True,
+            )
+            os.close(slave)
+        else:
+            self.proc = subprocess.Popen(
+                argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                start_new_session=True,
+                bufsize=1,
+            )
         self._thread = threading.Thread(target=self._read, daemon=True)
         self._thread.start()
 
@@ -178,17 +206,37 @@ class ManagedMiner:
         return self.proc.pid
 
     def _read(self) -> None:
-        stream = self.proc.stdout
+        if self._master is not None:
+            stream = os.fdopen(self._master, "r", buffering=1, errors="replace")
+            self._master = None
+        else:
+            stream = self.proc.stdout
         if stream is None:
             return
-        for line in stream:
-            parsed = parse_hashrate(line)
-            if parsed is None:
-                continue
-            self.hashrate, self.unit = parsed
-            self.hashrate_source = "miner"
-        if self.proc.poll() not in (None, 0, -signal.SIGTERM, -signal.SIGKILL):
+        try:
+            for line in stream:
+                text = plain_line(line)
+                if text:
+                    self._last_line = text
+                    lowered = text.lower()
+                    if any(word in lowered for word in ("error", "no gpu", "cannot", "failed", "unable")):
+                        self._problem = text
+                parsed = parse_hashrate(text)
+                if parsed is None:
+                    continue
+                self.hashrate, self.unit = parsed
+                self.hashrate_source = "miner"
+        except OSError:
+            pass
+        code = self.proc.poll()
+        if code is None:
+            try:
+                code = self.proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                code = self.proc.poll()
+        if code not in (None, -signal.SIGTERM, -signal.SIGKILL):
             self.crashed = True
+            self.failure = self._problem or self._last_line or f"{self.choice.coin_name} miner stopped."
 
     def stop(self, grace: float = 8) -> None:
         if self.proc.poll() is not None:
@@ -219,11 +267,14 @@ class MinerSupervisor:
 
     def reconcile(self, choices: list[WorkloadChoice], argv_builder) -> str | None:
         wanted = {choice.workload_id: choice for choice in choices}
-        for workload_id in list(self.miners):
-            if workload_id not in wanted or not self.miners[workload_id].running:
-                self.miners[workload_id].stop()
-                del self.miners[workload_id]
         error = None
+        for workload_id in list(self.miners):
+            miner = self.miners[workload_id]
+            if workload_id not in wanted or not miner.running:
+                if not miner.running and miner.failure:
+                    error = miner.failure
+                miner.stop()
+                del self.miners[workload_id]
         for workload_id, choice in wanted.items():
             current = self.miners.get(workload_id)
             if current is not None and current.running:

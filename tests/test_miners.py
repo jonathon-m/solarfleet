@@ -45,6 +45,94 @@ def test_srbminer_asks_for_a_short_hashrate_report():
         devices=[0],
     )
     assert argv[argv.index("--hashrate-report-interval") + 1] == "10"
+    long_name = build_srbminer(
+        "/usr/local/bin/SRBMiner-MULTI",
+        pool="rvn.2miners.com:6060",
+        wallet="R" + "A" * 33,
+        worker="a" * 40,
+        devices=[0],
+    )
+    assert long_name[long_name.index("--wallet") + 1].endswith("." + "a" * 32)
+
+
+def test_srbminer_is_given_a_terminal_so_it_keeps_running(tmp_path):
+    script = tmp_path / "fake-srbminer"
+    script.write_text(
+        "#!/usr/bin/env python3\n"
+        "import os, sys, time\n"
+        "if not os.isatty(1):\n"
+        "    sys.exit(1)\n"
+        "print('Total: 11.84 MH/s', flush=True)\n"
+        "time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    choice = WorkloadChoice(
+        workload_id="ravencoin-kawpow",
+        coin="RVN",
+        coin_name="Ravencoin",
+        algorithm="kawpow",
+        miner="srbminer",
+        device_class="nvidia",
+        hashrate=12,
+        hashrate_unit="MH/s",
+        score_usd_per_day=0.2,
+        estimated_draw_watts=90,
+        devices_label="GTX 1060",
+        using_default_estimate=False,
+        reason="test",
+        device_indices=[0],
+    )
+    miner = ManagedMiner(choice, [str(script)])
+    try:
+        for _ in range(40):
+            if miner.hashrate is not None:
+                break
+            time.sleep(0.05)
+        assert miner.running
+        assert miner.hashrate == 11.84
+        assert miner.hashrate_source == "miner"
+    finally:
+        miner.stop()
+    assert miner.running is False
+
+
+def test_a_silent_srbminer_exit_is_reported(tmp_path):
+    script = tmp_path / "dead-srbminer"
+    script.write_text(
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "print('No GPU devices available to mine with', flush=True)\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    choice = WorkloadChoice(
+        workload_id="ravencoin-kawpow",
+        coin="RVN",
+        coin_name="Ravencoin",
+        algorithm="kawpow",
+        miner="srbminer",
+        device_class="nvidia",
+        hashrate=12,
+        hashrate_unit="MH/s",
+        score_usd_per_day=0.2,
+        estimated_draw_watts=90,
+        devices_label="GTX 1060",
+        using_default_estimate=False,
+        reason="test",
+        device_indices=[0],
+    )
+    supervisor = MinerSupervisor()
+    supervisor.miners[choice.workload_id] = ManagedMiner(choice, [str(script)])
+    for _ in range(40):
+        miner = supervisor.miners[choice.workload_id]
+        if miner.failure:
+            break
+        time.sleep(0.05)
+    error = supervisor.reconcile([choice], lambda _choice: [str(script)])
+    assert error == "No GPU devices available to mine with"
+    supervisor.stop_all()
 
 
 def test_xmrig_argv_rejects_shell_metacharacters():

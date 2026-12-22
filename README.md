@@ -79,7 +79,7 @@ Revoking permission stops the miner. After the idle delay the orchestrator asks 
 
 ## Workload choice
 
-On each permitted poll the PC inventories CPU, memory, NVIDIA (`nvidia-smi`), and AMD (`lspci` plus `rocm-smi`). It ranks installed miners by estimated hashrate times a reward rate from `src/solfleet/data/catalog.json`. That file is an illustrative table dated 2026-12-20, not a live pool quote. Replace it when you have figures you trust. There is no field for electricity price, and the score function does not accept one. A GPU mines Ravencoin only when it reports at least 6144 MiB.
+On each permitted poll the PC inventories CPU, memory, NVIDIA (`nvidia-smi`), and AMD (`lspci` plus `rocm-smi`). It ranks installed miners by estimated hashrate times a reward rate from `src/solfleet/data/catalog.json`. That file is an illustrative table dated 2026-12-20, not a live pool quote. Replace it when you have figures you trust. There is no field for electricity price, and the score function does not accept one. A GPU mines Ravencoin only when it reports at least 6144 MiB. SRBMiner is started on a terminal, because it writes nothing and exits when its output is a pipe. If it stops, the machine card shows the last line it printed.
 
 CPU and GPU can run together when both add reward and fit the machine's watt budget. The budget is the machine's `nominal_watts` from the orchestrator. It drops workloads that do not fit. It does not penalise a workload for using more of the budget.
 
