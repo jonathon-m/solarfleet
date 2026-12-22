@@ -1,6 +1,14 @@
 import time
 
-from solfleet.miners import ManagedMiner, MinerSupervisor, build_simulated, build_srbminer, build_xmrig, parse_hashrate
+from solfleet.miners import (
+    ManagedMiner,
+    MinerSupervisor,
+    build_simulated,
+    build_srbminer,
+    build_xmrig,
+    parse_hashrate,
+    waiting_detail,
+)
 from solfleet.models import WorkloadChoice
 
 
@@ -36,6 +44,15 @@ def test_srbminer_total_line_is_the_reported_rate():
     assert parse_hashrate("[2026-12-22 15:31:02] GPU0 : [T: 67c RPM: 1362 CC: 1380MHz MC: 2000MHz]") is None
 
 
+def test_srbminer_399_stats_table_is_the_reported_rate():
+    line = "[2026-12-22 06:22:01]     Hashrate                  12.34 MH/s       -       -                                           0     0     0"
+    assert parse_hashrate(line) == (12.34, "MH/s")
+    assert parse_hashrate("[2026-12-22 06:22:01]     1 min                     12.34 MH/s") is None
+    share = "[2026-12-22 06:19:45] ---------------------------------------------------------------------------------- Share stats [0.00% / 0.00%]"
+    assert parse_hashrate(share) is None
+    assert waiting_detail("", share) == "SRBMiner is running. The share-stats line is not a hashrate."
+
+
 def test_srbminer_asks_for_a_short_hashrate_report():
     argv = build_srbminer(
         "/usr/local/bin/SRBMiner-MULTI",
@@ -62,7 +79,8 @@ def test_srbminer_is_given_a_terminal_so_it_keeps_running(tmp_path):
         "import os, sys, time\n"
         "if not os.isatty(1):\n"
         "    sys.exit(1)\n"
-        "print('Total: 11.84 MH/s', flush=True)\n"
+        "print('[2026-12-22 06:22:01]     Hashrate                  11.84 MH/s       -', flush=True)\n"
+        "print('[2026-12-22 06:22:01] ---- Share stats [0.00% / 0.00%]', flush=True)\n"
         "time.sleep(30)\n",
         encoding="utf-8",
     )

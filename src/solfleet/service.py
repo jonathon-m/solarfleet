@@ -380,10 +380,10 @@ class FleetService:
             summary = payload.get("selection_summary") or "No workload reported."
             notes = payload.get("selection_notes") or []
             installs = payload.get("installs") if isinstance(payload.get("installs"), dict) else {}
-            workloads = payload.get("workloads") or []
+            workloads = [_plain_workload(item) for item in (payload.get("workloads") or [])]
             temps = payload.get("temps") or {"cpu_c": None, "gpus": []}
             simulated = bool(payload.get("simulated"))
-            error = payload.get("error")
+            error = _plain_rate_error(payload.get("error"))
             healthy = bool(payload.get("controller_healthy", True))
             state = payload.get("state") or "idle"
             if not online:
@@ -904,6 +904,23 @@ class FleetService:
 
 def _says_updating(error: object) -> bool:
     return isinstance(error, str) and "Updating the controller" in error
+
+
+def _plain_workload(item: object) -> object:
+    if not isinstance(item, dict):
+        return item
+    detail = item.get("detail")
+    if isinstance(detail, str) and "share stats" in detail.lower():
+        return {**item, "detail": "SRBMiner is running. The share-stats line is not a hashrate."}
+    return item
+
+
+def _plain_rate_error(error: object) -> object:
+    if not isinstance(error, str) or "share stats" not in error.lower():
+        return error
+    head = error.split("[", 1)[0].strip()
+    note = "SRBMiner is running. The share-stats line is not a hashrate."
+    return f"{head} {note}" if head else note
 
 
 def _missing_rate_reason(workloads: list, controller_version: object) -> str | None:

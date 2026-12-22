@@ -21,7 +21,7 @@ from solfleet.hardware import (
     read_primary_mac,
     read_wol_mac,
 )
-from solfleet.miners import MinerSupervisor, argv_for
+from solfleet.miners import MinerSupervisor, argv_for, waiting_detail
 from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.provisioning import apply_client_setup
@@ -326,9 +326,9 @@ class Controller:
         miners = getattr(self.supervisor, "miners", {})
         for miner in miners.values():
             if miner.running and miner.hashrate is None:
-                detail = miner._problem or miner._last_line
+                detail = waiting_detail(miner._problem, miner._last_line)
                 name = miner.choice.coin_name
-                waiting.append(f"{name} has not reported a rate. {detail}" if detail else f"{name} has not reported a rate yet.")
+                waiting.append(f"{name} has not reported a rate. {detail}")
         return " ".join(waiting) or None
 
     def _shutdown(self) -> None:

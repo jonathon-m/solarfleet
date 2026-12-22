@@ -189,6 +189,40 @@ def test_update_button_asks_an_old_controller_to_update(tmp_path):
     assert service.permission_document("rig-a")["update_requested"] is False
 
 
+def test_share_stats_line_is_not_shown_as_the_ravencoin_rate(tmp_path):
+    _app_tuple = _app(tmp_path)
+    service = _app_tuple[1]
+    service.register("rig-a", name="A", nominal_watts=200, origin="client")
+    service.machines["rig-a"].last_seen = utcnow()
+    share = "[2026-12-22 06:19:45] ---- Share stats [0.00% / 0.00%]"
+    service.ingest_status(
+        "rig-a",
+        {
+            "machine_id": "rig-a",
+            "name": "A",
+            "state": "mining",
+            "controller_version": "0.2.32",
+            "controller_healthy": True,
+            "error": f"Ravencoin has not reported a rate. {share}",
+            "workloads": [
+                {
+                    "coin": "RVN",
+                    "coin_name": "Ravencoin",
+                    "algorithm": "kawpow",
+                    "device": "nvidia",
+                    "hashrate": None,
+                    "source": "unreported",
+                    "detail": share,
+                }
+            ],
+        },
+    )
+    card = service.overview()["machines"][0]
+    assert "Share stats" not in (card["error"] or "")
+    assert "share-stats line is not a hashrate" in (card["error"] or "")
+    assert "Share stats" not in (card["workloads"][0].get("detail") or "")
+
+
 def test_mining_off_shuts_the_machine_down_even_if_the_old_option_is_false(tmp_path):
     app, service = _app(tmp_path, idle_before_shutdown_seconds=30)
     service.register("rig-a", name="A", nominal_watts=100, origin="client")

@@ -19,6 +19,13 @@ SRB_TOTAL = re.compile(
     r"Total:\s*([0-9]+(?:\.[0-9]+)?)\s*(kH/s|MH/s|GH/s|H/s)\b",
     re.IGNORECASE,
 )
+# SRBMiner 3.9.9 prints the live rate in a stats table, not on a Total: line.
+# The console row looks like: "Hashrate                  12.34 MH/s".
+SRB_TABLE = re.compile(
+    r"(?:^|\]\s+)Hashrate\s+([0-9]+(?:\.[0-9]+)?)\s*(kH/s|MH/s|GH/s|H/s)\b",
+    re.IGNORECASE,
+)
+MINER_LOG = re.compile(r"^\[\d{4}-\d{2}-\d{2} ")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # 2Miners shows the rig name only up to 32 characters.
 RIG_ID_MAX = 32
@@ -150,12 +157,26 @@ def parse_hashrate(line: str) -> tuple[float, str] | None:
     total = SRB_TOTAL.search(line)
     if total:
         return float(total.group(1)), total.group(2)
+    table = SRB_TABLE.search(line)
+    if table:
+        return float(table.group(1)), table.group(2)
     match = HASH_LINE.search(line)
     if not match:
         return None
     unit_match = HASH_UNIT.search(line.strip())
     unit = unit_match.group(2) if unit_match else "H/s"
     return float(match.group(1)), unit
+
+
+def waiting_detail(problem: str, last_line: str) -> str:
+    if problem:
+        return problem
+    lowered = last_line.lower()
+    if "share stats" in lowered:
+        return "SRBMiner is running. The share-stats line is not a hashrate."
+    if last_line and not MINER_LOG.match(last_line) and set(last_line) - {"-", " "}:
+        return last_line
+    return "Waiting for the miner to report a rate."
 
 
 class ManagedMiner:
@@ -310,8 +331,8 @@ class MinerSupervisor:
                     "hashrate": miner.hashrate,
                     "unit": miner.unit,
                     "source": "miner" if miner.hashrate is not None else "unreported",
-                    "detail": None if miner.hashrate is not None else (
-                        miner._problem or miner._last_line or "Waiting for the miner to report a rate."
+                    "detail": None if miner.hashrate is not None else waiting_detail(
+                        miner._problem, miner._last_line
                     ),
                     "pid": miner.pid,
                     "draw_watts": choice.estimated_draw_watts,
