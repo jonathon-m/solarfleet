@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import re
 import threading
 import time
@@ -342,7 +341,10 @@ class FleetService:
             healthy = True
             if online and evaluation.allowed:
                 state = "mining"
-                workloads = [_jitter(item, machine.machine_id) for item in workloads]
+                workloads = [
+                    {**item, "hashrate": None, "source": "unreported"}
+                    for item in workloads
+                ]
             elif online:
                 state = "idle"
                 workloads = []
@@ -851,11 +853,3 @@ class FleetService:
             encoding="utf-8",
         )
         path.chmod(0o600)
-
-
-def _jitter(workload: dict, machine_id: str) -> dict:
-    offset = sum(ord(char) for char in machine_id)
-    factor = 1 + 0.012 * math.sin(time.time() / 2 + offset)
-    copied = dict(workload)
-    copied["hashrate"] = float(workload["hashrate"]) * factor
-    return copied
