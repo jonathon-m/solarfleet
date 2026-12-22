@@ -1,7 +1,7 @@
 """Wake times for a mining PC.
 
 The first start is 7:30 AM Sydney. After that the PC starts again every hour at
-half past, through 11:30 PM. The next start after that is 7:30 AM.
+half past, through 11:30 AM. The next start after that is 7:30 AM the next day.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 SYDNEY = ZoneInfo("Australia/Sydney")
 FIRST_HOUR = 7
 FIRST_MINUTE = 30
-LAST_HOUR = 23
+LAST_HOUR = 11
 
 
 def next_wake(now: datetime) -> datetime:

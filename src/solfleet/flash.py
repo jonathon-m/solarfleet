@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.35"',
+                'version = "0.2.36"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -632,7 +632,7 @@ The controller runs as `ssmf`, not as root. The only root command it may run is 
 
 ## 6. Scheduled start
 
-The PC starts itself from the RTC alarm. The first start is 7:30 AM Sydney time, then every hour at half past through 11:30 PM. If mining is not allowed, the PC waits 15 minutes and powers off, after setting the alarm for the next start. Wi-Fi and Ethernet use the same rule. The firmware option is often called Resume by Alarm or RTC Alarm Power On.
+The PC starts itself from the RTC alarm. The first start is 7:30 AM Sydney time, then every hour at half past through 11:30 AM. If mining is not allowed, the PC waits 15 minutes and powers off, after setting the alarm for the next start. Wi-Fi and Ethernet use the same rule. The firmware option is often called Resume by Alarm or RTC Alarm Power On.
 
 ## 7. First boot checks
 

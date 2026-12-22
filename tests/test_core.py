@@ -264,5 +264,8 @@ def test_next_wake_is_half_past_from_730_sydney():
     assert next_wake(datetime(2026, 12, 22, 7, 10, tzinfo=sydney)).strftime("%H:%M") == "07:30"
     assert next_wake(datetime(2026, 12, 22, 7, 30, tzinfo=sydney)).strftime("%H:%M") == "08:30"
     assert next_wake(datetime(2026, 12, 22, 8, 5, tzinfo=sydney)).strftime("%H:%M") == "08:30"
+    assert next_wake(datetime(2026, 12, 22, 11, 10, tzinfo=sydney)).strftime("%H:%M") == "11:30"
+    assert next_wake(datetime(2026, 12, 22, 11, 30, tzinfo=sydney)).strftime("%d %H:%M") == "23 07:30"
+    assert next_wake(datetime(2026, 12, 22, 11, 40, tzinfo=sydney)).strftime("%d %H:%M") == "23 07:30"
     assert next_wake(datetime(2026, 12, 22, 23, 40, tzinfo=sydney)).strftime("%d %H:%M") == "23 07:30"
     assert next_wake(datetime(2026, 12, 23, 2, 10, tzinfo=sydney)).strftime("%H:%M") == "07:30"

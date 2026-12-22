@@ -12,7 +12,7 @@ python3 -m venv .venv
 .venv/bin/solfleet serve --config config/orchestrator.dev.yaml --host 127.0.0.1 --port 8741
 ```
 
-Open `http://127.0.0.1:8741`. The dev config includes a local token (`solfleet-dev`) and three projected machines so the selector is visible before any hardware is plugged in. The demo starts with mining allowed. Machines start at 7:30 AM Sydney time and again every hour at half past through 11:30 PM.
+Open `http://127.0.0.1:8741`. The dev config includes a local token (`solfleet-dev`) and three projected machines so the selector is visible before any hardware is plugged in. The demo starts with mining allowed. Machines start at 7:30 AM Sydney time and again every hour at half past through 11:30 AM.
 
 In another shell, a live controller can report in. It uses a simulated miner and does not contact a pool:
 
@@ -75,7 +75,7 @@ Put the mining PCs on the same LAN as Home Assistant. If an old router is reused
 
 The controller polls `GET /api/v1/permission/{machine_id}` with the fleet token. Mining starts only when `allowed` is boolean `true`, the machine id matches, and `lease_expires_at` is a future timestamp. A missing body, a string `"true"`, a lease for another machine, an expired lease, or a failed request all stop the miners. The dev lease is 45 seconds. The example config uses 60.
 
-Revoking permission stops the miner. After 15 minutes the orchestrator asks the machine to shut down, and the client powers off only once the miner has exited. Before power-off, the PC sets an RTC alarm for the next start: 7:30 AM Sydney time, then every hour at half past through 11:30 PM. Wi-Fi and Ethernet machines follow the same rule. The dev bench refuses remote shutdown so this computer cannot be switched off by the dashboard.
+Revoking permission stops the miner. After 15 minutes the orchestrator asks the machine to shut down, and the client powers off only once the miner has exited. Before power-off, the PC sets an RTC alarm for the next start: 7:30 AM Sydney time, then every hour at half past through 11:30 AM. Wi-Fi and Ethernet machines follow the same rule. The dev bench refuses remote shutdown so this computer cannot be switched off by the dashboard.
 
 ## Workload choice
 
