@@ -54,7 +54,9 @@ def test_chain_and_pool_balances_omit_the_address():
     assert rows["XMR"]["wallet_amount"] is None
     assert rows["XMR"]["pool_amount"] == 5.0
     assert rows["XMR"]["pool_detail"] == "Unpaid at mine.c3pool.com."
-    blob = str(rows)
+    assert rows["RVN"]["pool_page"] == "https://rvn.2miners.com/account/" + RVN
+    hidden = [{key: value for key, value in row.items() if key != "pool_page"} for row in rows.values()]
+    blob = str(hidden)
     assert XMR not in blob
     assert RVN not in blob
     assert any(XMR in url and "api.c3pool.com" in url for url in fetch.calls)
@@ -128,8 +130,23 @@ def test_overview_hides_the_address_after_a_refresh(tmp_path):
     rvn = next(row for row in overview["balances"] if row["coin"] == "RVN")
     assert rvn["wallet_amount"] == 3.25
     assert rvn["pool_amount"] == 1.0
-    assert RVN not in str(overview)
+    assert rvn["pool_page"] == "https://rvn.2miners.com/account/" + RVN
     assert {row["coin"] for row in overview["balances"]} == {"XMR", "RVN"}
+
+
+def test_2miners_404_means_the_pool_has_seen_no_share():
+    rows = collect_balances(
+        _settings(wallets={"RVN": RVN}, pools={"RVN": "rvn.2miners.com:6060"}),
+        _fetch({
+            "ravencoinexplorer.com": (404, None),
+            "2miners.com": (404, None),
+        }),
+    )
+    rvn = next(row for row in rows if row["coin"] == "RVN")
+    assert rvn["pool_status"] == "unseen"
+    assert rvn["pool_amount"] is None
+    assert rvn["pool_detail"] == "2Miners has not seen a share from this address."
+    assert rvn["pool_page"] == "https://rvn.2miners.com/account/" + RVN
 
 
 def test_the_previous_monero_pool_is_moved_to_c3pool(tmp_path):

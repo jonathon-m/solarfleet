@@ -282,6 +282,10 @@ h2 {
   color: var(--muted);
   font-size: 0.85rem;
 }
+.pool-link {
+  color: var(--sun-2);
+  font-size: 0.85rem;
+}
 
 .bay {
   background: var(--paper);

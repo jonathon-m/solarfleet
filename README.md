@@ -65,7 +65,7 @@ Open the Solfleet panel and use **Flash a PC**. Enter the machine name. The inst
 
 `solfleet flash stage-addon --out ./dist/solfleet-addon` remains a way to copy a local add-on folder when the store cannot reach GitHub.
 
-The panel shows the current hashrate of machines that are mining, grouped by coin. Under that, Pool shows the unpaid balance and progress toward the pool payout: 10 RVN at 2Miners, 0.005 XMR at C3Pool. A Ravencoin wallet balance is shown once coins have been paid. Monero does not publish a wallet balance. The same figures stay in Home Assistant as `sensor.solfleet_rvn_unpaid`, `sensor.solfleet_xmr_unpaid`, and `sensor.solfleet_rvn_wallet`. The address itself is not sent.
+The panel shows a hashrate only after the miner reports it. A catalog estimate is not shown. Under that, Pool shows the unpaid balance and progress toward the pool payout: 10 RVN at 2Miners, 0.005 XMR at C3Pool. If 2Miners has not seen a share, the panel says so and links to `https://rvn.2miners.com/account/` plus the saved Ravencoin address. That page opens only after the pool has seen a share. A Ravencoin wallet balance is shown once coins have been paid. Monero does not publish a wallet balance. The same figures stay in Home Assistant as `sensor.solfleet_rvn_unpaid`, `sensor.solfleet_xmr_unpaid`, and `sensor.solfleet_rvn_wallet`. The address itself is not sent.
 
 Host networking is on so Wake-on-LAN broadcasts stay on the house LAN. The panel is served on port 8741. Point `mining_allowed_sensor` at one entity. Mining is permitted only when that entity is `on`, `true`, `yes`, or `1`. Any other state, including a missing sensor, keeps mining off.
 

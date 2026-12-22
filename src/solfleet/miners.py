@@ -14,6 +14,10 @@ WALLET_RE = re.compile(r"^[A-Za-z0-9]{20,128}$")
 WORKER_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 HASH_LINE = re.compile(r"speed\s+10s/60s/15m\s+([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
 HASH_UNIT = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(kH/s|MH/s|GH/s|H/s)\s*$", re.IGNORECASE)
+SRB_TOTAL = re.compile(
+    r"Total:\s*([0-9]+(?:\.[0-9]+)?)\s*(kH/s|MH/s|GH/s|H/s)\b",
+    re.IGNORECASE,
+)
 
 
 class LaunchError(ValueError):
@@ -83,6 +87,8 @@ def build_srbminer(
         "--disable-cpu",
         "--gpu-id",
         ",".join(str(index) for index in devices),
+        "--hashrate-report-interval",
+        "10",
     ]
 
 
@@ -131,6 +137,9 @@ def argv_for(
 
 
 def parse_hashrate(line: str) -> tuple[float, str] | None:
+    total = SRB_TOTAL.search(line)
+    if total:
+        return float(total.group(1)), total.group(2)
     match = HASH_LINE.search(line)
     if not match:
         return None
@@ -239,7 +248,6 @@ class MinerSupervisor:
         rows = []
         for miner in self.miners.values():
             choice = miner.choice
-            hashrate = miner.hashrate if miner.hashrate is not None else choice.hashrate
             rows.append(
                 {
                     "id": choice.workload_id,
@@ -248,9 +256,9 @@ class MinerSupervisor:
                     "algorithm": choice.algorithm,
                     "device": choice.device_class,
                     "label": choice.devices_label,
-                    "hashrate": hashrate,
+                    "hashrate": miner.hashrate,
                     "unit": miner.unit,
-                    "source": miner.hashrate_source if miner.hashrate is not None else "estimate",
+                    "source": "miner" if miner.hashrate is not None else "unreported",
                     "pid": miner.pid,
                     "draw_watts": choice.estimated_draw_watts,
                 }

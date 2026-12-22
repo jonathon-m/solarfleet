@@ -76,7 +76,7 @@ function setNotice(text) {
   node.textContent = text;
 }
 
-function workloadList(items, empty) {
+function workloadList(items, empty, live) {
   const list = document.createElement("ul");
   list.className = "loads";
   if (!items.length) {
@@ -90,7 +90,9 @@ function workloadList(items, empty) {
     const left = document.createElement("span");
     left.textContent = item.coin + " · " + item.algorithm;
     const right = document.createElement("span");
-    right.textContent = rate(item.hashrate, item.unit);
+    right.textContent = item.source === "miner" && item.hashrate != null
+      ? rate(item.hashrate, item.unit)
+      : live ? "No rate yet" : "";
     const device = document.createElement("small");
     device.textContent = item.device || "";
     left.append(document.createElement("br"), device);
@@ -104,12 +106,16 @@ function renderHashrates(machines) {
   const root = $("hashrates");
   root.replaceChildren();
   const totals = new Map();
-  let estimated = false;
-  let reported = false;
+  let mining = false;
+  let waiting = false;
   for (const machine of machines) {
     if (machine.presence !== "mining") continue;
+    mining = true;
     for (const item of machine.workloads || []) {
-      if (item.hashrate == null || Number.isNaN(item.hashrate)) continue;
+      if (item.source !== "miner" || item.hashrate == null || Number.isNaN(item.hashrate)) {
+        waiting = true;
+        continue;
+      }
       const key = (item.coin || "") + "\n" + (item.unit || "");
       const current = totals.get(key) || {
         coin: item.coin_name || item.coin || "Unknown",
@@ -121,24 +127,24 @@ function renderHashrates(machines) {
       current.hashrate += Number(item.hashrate);
       current.machines += 1;
       totals.set(key, current);
-      if (item.source === "miner") reported = true;
-      else estimated = true;
     }
   }
   const rows = [...totals.values()];
   if (!rows.length) {
-    $("hashrate-note").textContent = "Nothing is mining.";
+    $("hashrate-note").textContent = mining
+      ? "The miner has not reported a rate."
+      : "Nothing is mining.";
     const empty = document.createElement("p");
     empty.className = "hardware";
-    empty.textContent = "Hashrate appears here while a machine is mining.";
+    empty.textContent = mining
+      ? "A rate appears here only after the miner reports it."
+      : "Hashrate appears here while a machine is mining.";
     root.append(empty);
     return;
   }
-  $("hashrate-note").textContent = estimated && !reported
-    ? "Estimated until a miner reports its rate"
-    : estimated
-      ? "Includes estimates where a miner has not reported"
-      : "Reported by the miners";
+  $("hashrate-note").textContent = waiting
+    ? "Reported by the miners. A machine with no rate yet is left out."
+    : "Reported by the miners";
   for (const row of rows) {
     const card = document.createElement("article");
     card.className = "bay mining";
@@ -217,6 +223,15 @@ function renderPool(rows) {
     }
     meta.textContent = bits.join(" · ");
     if (meta.textContent) item.append(meta);
+    if (row.pool_page) {
+      const link = document.createElement("a");
+      link.className = "pool-link";
+      link.href = row.pool_page;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Open the 2Miners account";
+      item.append(link);
+    }
     root.append(item);
   }
 }
@@ -284,7 +299,8 @@ function renderMachine(machine) {
   const ready = machine.presence === "mining" ? [] : (machine.planned_workloads || []);
   const loads = workloadList(
     running.length ? running : ready,
-    machine.presence === "offline" ? "Nothing reported yet." : "Idle."
+    machine.presence === "offline" ? "Nothing reported yet." : "Idle.",
+    running.length > 0
   );
 
   const meta = document.createElement("p");

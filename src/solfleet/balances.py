@@ -158,6 +158,7 @@ def _one(coin: str, address: str, pool: str, fetch) -> dict:
         "pool_status": "unset",
         "pool_amount": None,
         "pool_detail": "No pool configured.",
+        "pool_page": None,
         "payout_at": None,
         "checked_at": None,
     }
@@ -178,11 +179,19 @@ def _one(coin: str, address: str, pool: str, fetch) -> dict:
         _fill_chain(row, coin, address, fetch)
     if pool:
         row["payout_at"] = payout_target(coin, pool)
+        row["pool_page"] = pool_page(pool, address)
         _fill_pool(row, coin, address, pool, fetch)
     else:
         row["pool_status"] = "unset"
         row["pool_detail"] = "No pool configured."
     return row
+
+
+def pool_page(pool: str, address: str) -> str | None:
+    host = pool.rsplit(":", 1)[0].lower()
+    if host.endswith("2miners.com"):
+        return f"https://{host}/account/{quote(address, safe='')}"
+    return None
 
 
 def payout_target(coin: str, pool: str) -> float | None:
@@ -273,6 +282,11 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
         row["pool_detail"] = "The pool did not answer."
         return
     if status == 404:
+        if host.endswith("2miners.com"):
+            row["pool_status"] = "unseen"
+            row["pool_amount"] = None
+            row["pool_detail"] = "2Miners has not seen a share from this address."
+            return
         row["pool_status"] = "ok"
         row["pool_amount"] = 0.0
         row["pool_detail"] = f"Nothing unpaid at {host} yet."
