@@ -1,0 +1,1 @@
+SUBSYSTEM=="msr", KERNEL=="msr[0-9]*", MODE="0660", GROUP="ssmf"

@@ -43,7 +43,9 @@ solfleet flash plan \
 
 Read `build/rig-shed/FLASH_PLAN.md` before booting anything. The autoinstall seed erases the target disk. The path that keeps an existing Ubuntu install is `sudo bash payload/provision.sh`.
 
-That script creates an unprivileged `ssmf` user, installs the controller, downloads XMRig 6.27.0 and SRBMiner-MULTI 3.9.9 after checking their checksums, enables Wake-on-LAN across reboots, and starts the systemd service. The service comes up idle. A later boot installs a miner only when its file is missing or does not match the pin. The only root command `ssmf` may run is `/usr/local/sbin/solfleet-shutdown`.
+That script creates an unprivileged `ssmf` user, installs the controller, downloads XMRig 6.27.0 and SRBMiner-MULTI 3.9.9 after checking their checksums, enables Wake-on-LAN across reboots, and starts the systemd service. The service comes up idle. A later boot installs a miner only when its file is missing or does not match the pin. `ssmf` may run `/usr/local/sbin/solfleet-shutdown` and `/usr/local/sbin/solfleet-client-update` as root.
+
+Monero uses RandomX on the CPU. The installer reserves huge pages, loads the MSR driver, and gives the miner service permission to lock memory and write those registers. XMRig stays unprivileged. Thread count is the smaller of the reserved-core count and one thread per 2 MB of L3 cache. 1 GB huge pages are added to the kernel command line and take effect on the next boot. A reflash does that reboot as part of the install. After an Update on a PC that is already running, reboot once so those 1 GB pages are reserved. The miner log should then show huge pages in use and the MSR tweak applied.
 
 The published builds are x86_64. On boot the PC installs the GPU runtime itself: the NVIDIA compute driver when an NVIDIA card is present, and the AMD OpenCL runtime when an AMD card is present. A GTX 750, GTX 900, GTX 10-series, or Titan V gets the proprietary 580 driver, which is the last branch those cards can use. It reboots if the new driver needs that. A GPU that still has no runtime after that attempt is reported and left idle.
 

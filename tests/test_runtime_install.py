@@ -217,8 +217,12 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.38"
+    assert version == "0.2.39"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
+    assert (root / "usr/local/sbin/solfleet-tune-randomx").is_file()
+    assert (root / "etc/udev/rules.d/20-solfleet-msr.rules").is_file()
+    unit = (root / "etc/systemd/system/solfleet-miner.service").read_text(encoding="utf-8")
+    assert "LimitMEMLOCK=infinity" in unit
     assert "solfleet-client-update" in (root / "etc/sudoers.d/solfleet").read_text(encoding="utf-8")
     assert (root / "usr/lib/systemd/system-shutdown/solfleet-wol").is_file()
     assert (root / "opt/solfleet-src/src/solfleet/runtime_install.py").is_file()

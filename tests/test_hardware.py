@@ -1,4 +1,4 @@
-from solfleet.hardware import inventory_from_outputs, parse_lscpu, parse_lspci, parse_nvidia_smi
+from solfleet.hardware import inventory_from_outputs, parse_l3_kb, parse_lscpu, parse_lspci, parse_nvidia_smi
 
 
 LSCPU = """
@@ -27,12 +27,23 @@ def test_lscpu_and_nvidia_inventory():
     assert cpu is not None
     assert cpu.physical_cores == 6
     assert cpu.logical_cores == 12
+    assert cpu.l3_kb is None
     inventory = inventory_from_outputs(lscpu=LSCPU, meminfo=MEMINFO, nvidia_smi=NVIDIA, lspci=LSPCI, rocm_ok=True)
     assert inventory.memory_mb == 32000
     vendors = [(gpu.vendor, gpu.runtime_ok, gpu.model) for gpu in inventory.gpus]
     assert ("nvidia", True, "NVIDIA GeForce RTX 4070") in vendors
     assert any(vendor == "amd" and runtime for vendor, runtime, _model in vendors)
     assert all(gpu.vendor != "intel" for gpu in inventory.gpus)
+
+
+def test_lscpu_reads_l3_cache():
+    text = LSCPU + "L3 cache:                                6 MiB (1 instance)\n"
+    cpu = parse_lscpu(text)
+    assert cpu is not None
+    assert cpu.l3_kb == 6144
+    assert parse_l3_kb("6144 KiB") == 6144
+    assert parse_l3_kb("32 MiB (1 instance)") == 32768
+    assert parse_l3_kb("") is None
 
 
 def test_nvidia_without_runtime_is_visible_but_not_runnable():

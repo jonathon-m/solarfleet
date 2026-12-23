@@ -43,12 +43,23 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
     unit = (out / "payload" / "solfleet-miner.service").read_text(encoding="utf-8")
     assert "User=ssmf" in unit
     assert "Restart=always" in unit
+    assert "LimitMEMLOCK=infinity" in unit
+    assert "AmbientCapabilities=CAP_IPC_LOCK CAP_SYS_RAWIO" in unit
+    assert "CapabilityBoundingSet" not in unit
     provision = (out / "payload" / "provision.sh").read_text(encoding="utf-8")
     installer = (out / "payload" / "solfleet-install-miners").read_text(encoding="utf-8")
     miners = (out / "payload" / "solfleet-miners.service").read_text(encoding="utf-8")
     assert "/usr/local/sbin/solfleet-install-miners" in provision
     assert "/opt/solfleet/venv/bin/solfleet" in provision
     assert "/usr/local/sbin/solfleet-install-runtime" in provision
+    assert "/usr/local/sbin/solfleet-tune-randomx" in provision
+    assert provision.index("/usr/local/sbin/solfleet-tune-randomx") < provision.index(
+        "systemctl restart solfleet-miner.service"
+    )
+    tune = (out / "payload" / "solfleet-tune-randomx").read_text(encoding="utf-8")
+    assert "solfleet.randomx_tune" in tune
+    msr = (out / "payload" / "20-solfleet-msr.rules").read_text(encoding="utf-8")
+    assert 'GROUP="ssmf"' in msr
     assert provision.index("systemctl restart solfleet-miner.service") < provision.index(
         "/usr/local/sbin/solfleet-install-runtime || true"
     )
@@ -100,7 +111,7 @@ def test_repository_is_a_home_assistant_addon():
     assert "COPY src" in dockerfile
     assert (repo / "src" / "solfleet" / "cli.py").is_file()
     assert (repo / "run.sh").is_file()
-    assert 'version: "0.2.38"' in (repo / "config.yaml").read_text(encoding="utf-8")
+    assert 'version: "0.2.39"' in (repo / "config.yaml").read_text(encoding="utf-8")
 
 
 def test_stage_addon_is_buildable(tmp_path):

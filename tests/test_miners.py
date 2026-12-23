@@ -156,6 +156,21 @@ def test_a_silent_srbminer_exit_is_reported(tmp_path):
     supervisor.stop_all()
 
 
+def test_xmrig_asks_for_randomx_tuning():
+    argv = build_xmrig(
+        "/usr/local/bin/xmrig",
+        pool="mine.c3pool.com:13333",
+        wallet="4" + "A" * 94,
+        threads=3,
+        worker="ben-rig",
+    )
+    assert "--cpu-no-yield" in argv
+    assert "--randomx-1gb-pages" in argv
+    assert "--threads" in argv
+    assert argv[argv.index("--threads") + 1] == "3"
+    assert "--no-huge-pages" not in argv
+
+
 def test_xmrig_argv_rejects_shell_metacharacters():
     try:
         build_xmrig("/usr/bin/xmrig", pool="pool.example:3333", wallet="wallet;rm", threads=2, worker="rig-a")

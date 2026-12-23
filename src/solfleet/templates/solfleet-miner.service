@@ -13,7 +13,9 @@ StateDirectory=solfleet
 ExecStart=/opt/solfleet/venv/bin/solfleet client --config /etc/solfleet/machine.yaml
 Restart=always
 RestartSec=5
-Nice=5
+Nice=0
+LimitMEMLOCK=infinity
+AmbientCapabilities=CAP_IPC_LOCK CAP_SYS_RAWIO
 
 [Install]
 WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Reserve RandomX huge pages and load the MSR driver. Safe to run more than once.
+set -euo pipefail
+exec /opt/solfleet/venv/bin/python -m solfleet.randomx_tune "$@"

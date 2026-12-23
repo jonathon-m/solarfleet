@@ -98,6 +98,37 @@ def test_power_cap_drops_the_lower_value_combination():
     assert any("availability cap" in note for note in limited.notes)
 
 
+def test_randomx_threads_follow_l3_cache():
+    catalog = load_catalog()
+    inventory = Inventory(
+        cpu=CpuInfo("Intel Core i5-6500", 4, 4, l3_kb=6144),
+        memory_mb=8000,
+        gpus=[],
+    )
+    result = select_workloads(
+        inventory,
+        catalog,
+        installed_miners={"xmrig"},
+        reserve_cores=1,
+        gpu_enabled=False,
+    )
+    assert result.chosen[0].threads == 3
+
+    tight = Inventory(
+        cpu=CpuInfo("Generic CPU", 8, 8, l3_kb=8192),
+        memory_mb=16000,
+        gpus=[],
+    )
+    capped = select_workloads(
+        tight,
+        catalog,
+        installed_miners={"xmrig"},
+        reserve_cores=1,
+        gpu_enabled=False,
+    )
+    assert capped.chosen[0].threads == 4
+
+
 def test_a_card_under_6gb_does_not_mine_ravencoin():
     catalog = load_catalog()
     inventory = Inventory(

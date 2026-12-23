@@ -9,6 +9,7 @@ class CpuInfo:
     model: str
     physical_cores: int
     logical_cores: int
+    l3_kb: int | None = None
 
 
 @dataclass

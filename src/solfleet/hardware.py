@@ -136,7 +136,35 @@ def parse_lscpu(text: str) -> CpuInfo | None:
         logical = physical
     if physical <= 0:
         return None
-    return CpuInfo(model=model, physical_cores=physical, logical_cores=logical)
+    return CpuInfo(
+        model=model,
+        physical_cores=physical,
+        logical_cores=logical,
+        l3_kb=parse_l3_kb(values.get("l3 cache", "")),
+    )
+
+
+def parse_l3_kb(text: str) -> int | None:
+    """L3 size from an lscpu value such as '6 MiB (1 instance)'."""
+    parts = text.strip().split()
+    if len(parts) < 2:
+        return None
+    try:
+        amount = float(parts[0].replace(",", ""))
+    except ValueError:
+        return None
+    unit = parts[1].lower()
+    if unit.startswith("kib") or unit == "kb":
+        size = amount
+    elif unit.startswith("mib") or unit == "mb":
+        size = amount * 1024
+    elif unit.startswith("gib") or unit == "gb":
+        size = amount * 1024 * 1024
+    else:
+        return None
+    if size <= 0:
+        return None
+    return int(size)
 
 
 def parse_cpuinfo(text: str) -> CpuInfo | None:

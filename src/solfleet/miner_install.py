@@ -168,6 +168,10 @@ def main(argv: list[str] | None = None) -> int:
             download=download_url,
             stamp_path=Path(args.stamp),
         )
+        if dest.resolve() == Path("/usr/local/bin") and hasattr(os, "geteuid") and os.geteuid() == 0:
+            from solfleet.randomx_tune import tune
+
+            tune()
     except (InstallError, OSError, urllib.error.URLError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

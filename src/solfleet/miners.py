@@ -99,6 +99,8 @@ def build_xmrig(
         "rx/0",
         "--threads",
         str(threads),
+        "--cpu-no-yield",
+        "--randomx-1gb-pages",
         "--no-color",
         "--donate-level",
         "1",

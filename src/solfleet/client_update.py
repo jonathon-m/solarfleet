@@ -20,6 +20,7 @@ SCRIPTS = {
     "solfleet-client-update": 0o755,
     "solfleet-wol": 0o755,
     "solfleet-shutdown": 0o755,
+    "solfleet-tune-randomx": 0o755,
 }
 UNITS = (
     "solfleet-miner.service",
@@ -98,6 +99,8 @@ def apply_update_bundle(blob: bytes, *, root: Path = Path("/")) -> str:
             0o755,
         )
         _install(templates / "sudoers", root / "etc/sudoers.d/solfleet", 0o440)
+        _install(templates / "20-solfleet-msr.rules", root / "etc/udev/rules.d/20-solfleet-msr.rules", 0o644)
+        _install(templates / "70-wol.rules", root / "etc/udev/rules.d/70-solfleet-wol.rules", 0o644)
     return version
 
 
@@ -202,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError):
         pass
     subprocess.run(["/usr/local/sbin/solfleet-install-miners"], check=False)
+    subprocess.run(["/usr/local/sbin/solfleet-tune-randomx"], check=False)
     subprocess.run(["systemctl", "restart", "solfleet-miner.service"], check=False)
     try:
         ensure_login_password()
