@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=22">
+  <link rel="stylesheet" href="static/app.css?v=23">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
@@ -89,9 +89,11 @@
         <label>Zano pool <input name="pool_zano" required></label>
         <label>Reserve cores <input name="reserve_cores" type="number" min="0" max="64" required></label>
         <label>Poll seconds <input name="client_poll_seconds" type="number" min="1" max="300" required></label>
-        <label class="check"><input name="cpu_enabled" type="checkbox"> CPU mining</label>
-        <label class="check"><input name="gpu_enabled" type="checkbox"> GPU mining</label>
-        <label class="check"><input name="allow_concurrent_cpu_gpu" type="checkbox"> CPU and GPU together</label>
+        <div class="checks">
+          <label class="check"><input name="cpu_enabled" type="checkbox"> CPU mining</label>
+          <label class="check"><input name="gpu_enabled" type="checkbox"> GPU mining</label>
+          <label class="check"><input name="allow_concurrent_cpu_gpu" type="checkbox"> CPU and GPU together</label>
+        </div>
         <button type="submit">Save client setup</button>
       </form>
       <p class="fine" id="wallet-state"></p>

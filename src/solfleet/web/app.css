@@ -212,6 +212,14 @@ code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-si
 .check input { min-width: 1rem; width: 1rem; }
 #client-setup input[type="password"],
 #client-setup input[name^="pool_"] { min-width: 16rem; }
+#client-setup .checks {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  align-items: center;
+}
+#client-setup button[type="submit"] { flex-basis: 100%; width: max-content; }
 
 .section-head, .panel h2 {
   display: flex;
