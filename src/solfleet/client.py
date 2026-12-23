@@ -26,7 +26,6 @@ from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.provisioning import apply_client_setup
 from solfleet.randomx_pages import pages_failed
-from solfleet.safety import ThermalLimits, thermal_decision
 from solfleet.selection import select_workloads
 
 logger = logging.getLogger("solfleet.client")
@@ -157,8 +156,6 @@ class Controller:
         self.verdict = Verdict.deny("No permission response yet.")
         self.state = "idle"
         self.last_error: str | None = inventory_error
-        self.cpu_blocked = False
-        self.gpu_blocked = False
         self._shutdown_sent = False
         self._reboot_sent = False
         self._pages_recovery_started = False
@@ -214,8 +211,8 @@ class Controller:
             wallets=self.settings.wallets,
             require_wallets=not self.settings.simulate,
             allow_concurrent=self.settings.allow_concurrent_cpu_gpu,
-            cpu_enabled=self.settings.cpu_enabled and not self.cpu_blocked,
-            gpu_enabled=self.settings.gpu_enabled and not self.gpu_blocked,
+            cpu_enabled=self.settings.cpu_enabled,
+            gpu_enabled=self.settings.gpu_enabled,
             reserve_cores=self.settings.reserve_cores,
             power_limit_watts=power_limit,
         )
@@ -260,22 +257,7 @@ class Controller:
             self.transport.report(self.status())
             return "hold"
 
-        cpu_temp, gpu_temps = self._temps()
-        thermal = thermal_decision(
-            cpu_temp_c=cpu_temp,
-            gpu_temps_c=gpu_temps,
-            limits=ThermalLimits(
-                self.settings.cpu_temp_c,
-                self.settings.gpu_temp_c,
-                self.settings.resume_margin_c,
-            ),
-            cpu_blocked=self.cpu_blocked,
-            gpu_blocked=self.gpu_blocked,
-        )
-        self.cpu_blocked = thermal.block_cpu
-        self.gpu_blocked = thermal.block_gpu
-        self._cpu_temp = cpu_temp
-        self._gpu_temps = gpu_temps
+        self._cpu_temp, self._gpu_temps = self._temps()
 
         limit = self.verdict.power_limit_watts if self.verdict.allowed else None
         self.selection = self._select(limit)
@@ -284,28 +266,20 @@ class Controller:
             miners_running=self.supervisor.any_running(),
             now=now,
         )
-        if action in {"stop", "shutdown"} or (thermal.block_cpu and thermal.block_gpu):
+        if action in {"stop", "shutdown"}:
             self.supervisor.stop_all()
         if action == "shutdown" and not self.supervisor.any_running():
             self._shutdown()
             self.state = "idle"
-        elif action == "start" and not (thermal.block_cpu and thermal.block_gpu):
+        elif action == "start":
             launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
             if self._recover_1gb_pages():
                 launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
             self.last_error = launch_error or self._unreported_reason()
             self.state = "mining" if self.supervisor.any_running() else "idle"
-            if thermal.messages and not self.supervisor.any_running():
-                self.state = "paused"
-                self.last_error = " ".join(thermal.messages)
-            elif thermal.messages:
-                self.last_error = " ".join(thermal.messages)
         else:
-            self.state = "paused" if thermal.messages else "idle"
-            self.last_error = " ".join(thermal.messages) or None
-            if not self.verdict.allowed:
-                self.last_error = None
-                self.state = "idle"
+            self.state = "idle"
+            self.last_error = None
 
         if self.inventory_error:
             self.state = "error"

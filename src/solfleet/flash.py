@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.46"',
+                'version = "0.2.47"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -486,9 +486,6 @@ def build_plan(
         "reserve_cores": 1,
         "cpu_enabled": True,
         "gpu_enabled": True,
-        "cpu_temp_c": 90,
-        "gpu_temp_c": 83,
-        "resume_margin_c": 8,
         "nominal_watts": nominal_watts,
         "miners": {
             "xmrig": "/usr/local/bin/xmrig",
@@ -624,7 +621,7 @@ The console password is the login username, `{admin_user}`. It is also written t
 Edit `payload/secrets.yaml` before you provision, or edit `/etc/solfleet/secrets/client.yaml` afterwards.
 
 - `token` must match the orchestrator token.
-- Leave wallets out of this file. When the PC checks in, the Home Assistant app sends the wallets and pools that match its CPU and GPUs, plus the shared temperature and core settings.
+- Leave wallets out of this file. When the PC checks in, the Home Assistant app sends the wallets and pools that match its CPU and GPUs, plus the shared core and poll settings.
 - The file is installed mode 0600 and owned by the `ssmf` service user. Do not commit it.
 
 The controller runs as `ssmf`, not as root. It may run `/usr/local/sbin/solfleet-shutdown`, `/usr/local/sbin/solfleet-reboot`, and `/usr/local/sbin/solfleet-randomx-recover` as root. Shutdown and reboot run only when remote shutdown is enabled in `machine.yaml`.

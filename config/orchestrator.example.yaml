@@ -25,9 +25,6 @@ pools:
   RVN: rvn.2miners.com:6060
   ZANO: au.lproute.com:8866
 reserve_cores: 1
-cpu_temp_c: 90
-gpu_temp_c: 83
-resume_margin_c: 8
 allow_concurrent_cpu_gpu: true
 cpu_enabled: true
 gpu_enabled: true

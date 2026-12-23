@@ -626,9 +626,6 @@ function render(data) {
     form.pool_rvn.value = setup.pools.RVN || "";
     form.pool_zano.value = setup.pools.ZANO || "";
     form.reserve_cores.value = setup.reserve_cores;
-    form.cpu_temp_c.value = setup.cpu_temp_c;
-    form.gpu_temp_c.value = setup.gpu_temp_c;
-    form.resume_margin_c.value = setup.resume_margin_c;
     form.client_poll_seconds.value = setup.client_poll_seconds;
     form.cpu_enabled.checked = setup.cpu_enabled;
     form.gpu_enabled.checked = setup.gpu_enabled;
@@ -688,9 +685,6 @@ $("client-setup").addEventListener("submit", async (event) => {
       ZANO: form.pool_zano.value.trim(),
     },
     reserve_cores: Number(form.reserve_cores.value),
-    cpu_temp_c: Number(form.cpu_temp_c.value),
-    gpu_temp_c: Number(form.gpu_temp_c.value),
-    resume_margin_c: Number(form.resume_margin_c.value),
     client_poll_seconds: Number(form.client_poll_seconds.value),
     cpu_enabled: form.cpu_enabled.checked,
     gpu_enabled: form.gpu_enabled.checked,

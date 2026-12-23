@@ -467,13 +467,12 @@ def test_client_setup_rejects_a_bad_wallet_and_keeps_the_old_one(tmp_path):
         saved = client.post(
             "/api/client-setup",
             headers={"Authorization": "Bearer fleet-token-unique"},
-            json={"wallets": {"RVN": "DevSolfleetRVNWallet0001"}, "reserve_cores": 2, "cpu_temp_c": 85},
+            json={"wallets": {"RVN": "DevSolfleetRVNWallet0001"}, "reserve_cores": 2},
         )
         assert saved.status_code == 200
         assert "DevSolfleetRVNWallet0001" not in saved.text
         assert service.settings.wallets["RVN"] == "DevSolfleetRVNWallet0001"
         assert service.settings.reserve_cores == 2
-        assert service.settings.cpu_temp_c == 85
 
 
 def test_addon_options_keep_only_the_mining_sensor(tmp_path):

@@ -13,9 +13,6 @@ allow_concurrent_cpu_gpu: true
 reserve_cores: 1
 cpu_enabled: true
 gpu_enabled: true
-cpu_temp_c: 90
-gpu_temp_c: 83
-resume_margin_c: 8
 nominal_watts: 200
 mac: "02:00:00:00:00:01"
 miners:

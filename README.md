@@ -49,7 +49,7 @@ Monero uses RandomX on the CPU. The installer reserves huge pages, loads the MSR
 
 The published builds are x86_64. On boot the PC installs the GPU runtime itself: the NVIDIA compute driver when an NVIDIA card is present, and the AMD OpenCL runtime when an AMD card is present. A GTX 750, GTX 900, GTX 10-series, or Titan V gets the proprietary 580 driver, which is the last branch those cards can use. It reboots if the new driver needs that. A GPU that still has no runtime after that attempt is reported and left idle.
 
-The fleet token belongs in `/etc/solfleet/secrets/client.yaml`, mode `0600`. Do not commit that file. Wallets are not copied onto the PC by hand. After the controller checks in, the app sends the addresses and pools that match the hardware it reported, and the shared temperature, core, and poll settings.
+The fleet token belongs in `/etc/solfleet/secrets/client.yaml`, mode `0600`. Do not commit that file. Wallets are not copied onto the PC by hand. After the controller checks in, the app sends the addresses and pools that match the hardware it reported, and the shared core and poll settings.
 
 Check a machine without starting a miner:
 
@@ -87,7 +87,7 @@ CPU and GPU can run together when both add reward and fit the machine's watt bud
 
 With the shipped table, a Ryzen 5 5600 mines Monero RandomX, an RTX 4070 or an RX 6600 mines Ravencoin KawPow, and a GTX 1060 6GB mines Zano ProgPoWZ. A card under 6144 MiB leaves the GPU idle. Those picks move if you edit the reward rates.
 
-Temperature limits default to 90°C on the CPU and 83°C on a GPU. Crossing a limit pauses that device until it falls back under the limit by the resume margin. A missing sensor does not invent a temperature and does not block mining.
+The cards still show CPU and GPU temperatures. Solfleet does not pause mining for temperature. The PC's own thermal control handles that.
 
 ## Tests
 

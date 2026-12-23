@@ -108,9 +108,6 @@ def test_client_applies_app_setup_and_stores_it_privately(tmp_path):
         "wallets": {"XMR": wallet, "RVN": "REPLACE_ME", "NOPE": "x" * 20},
         "pools": {"XMR": "pool.supportxmr.com:3333"},
         "reserve_cores": 2,
-        "cpu_temp_c": 82,
-        "gpu_temp_c": 75,
-        "resume_margin_c": 6,
         "allow_concurrent_cpu_gpu": False,
         "cpu_enabled": True,
         "gpu_enabled": False,
@@ -128,7 +125,6 @@ def test_client_applies_app_setup_and_stores_it_privately(tmp_path):
     assert supervisor.choices == ["monero-randomx"]
     assert settings.wallets == {"XMR": wallet}
     assert settings.reserve_cores == 2
-    assert settings.cpu_temp_c == 82
     assert settings.poll_interval_seconds == 12
     assert settings.gpu_enabled is False
     stored = secrets.read_text(encoding="utf-8")

@@ -47,9 +47,6 @@ class OrchestratorSettings:
     wallets: dict[str, str] = field(default_factory=dict)
     pools: dict[str, str] = field(default_factory=dict)
     reserve_cores: int = 1
-    cpu_temp_c: float = 90
-    gpu_temp_c: float = 83
-    resume_margin_c: float = 8
     allow_concurrent_cpu_gpu: bool = True
     cpu_enabled: bool = True
     gpu_enabled: bool = True
@@ -84,9 +81,6 @@ class ClientSettings:
     reserve_cores: int = 1
     cpu_enabled: bool = True
     gpu_enabled: bool = True
-    cpu_temp_c: float = 90
-    gpu_temp_c: float = 83
-    resume_margin_c: float = 8
     nominal_watts: float | None = None
     wallets: dict[str, str] = field(default_factory=dict)
     pools: dict[str, str] = field(default_factory=dict)

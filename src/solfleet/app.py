@@ -80,9 +80,6 @@ class ClientSetupIn(BaseModel):
     wallets: dict[str, str] | None = None
     pools: dict[str, str] | None = None
     reserve_cores: int | None = None
-    cpu_temp_c: float | None = None
-    gpu_temp_c: float | None = None
-    resume_margin_c: float | None = None
     allow_concurrent_cpu_gpu: bool | None = None
     cpu_enabled: bool | None = None
     gpu_enabled: bool | None = None

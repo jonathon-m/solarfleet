@@ -7,7 +7,6 @@ from solfleet.fixtures import garage, loft, shed
 from solfleet.models import CpuInfo, GpuInfo, Inventory
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.policy import MiningFlagPolicy, flag_from_state
-from solfleet.safety import ThermalLimits, thermal_decision
 from solfleet.selection import reward_score, select_workloads
 from solfleet.wol import build_magic_packet
 
@@ -305,19 +304,6 @@ def test_mining_flag_follows_the_sensor_and_fails_closed():
     assert policy.update(None, sensor="binary_sensor.mining_allowed", state=None) is False
     assert policy.update(True, sensor="binary_sensor.mining_allowed", state="on") is True
     assert policy.update(False, sensor="binary_sensor.mining_allowed", state="off") is False
-
-
-def test_thermal_pause_and_resume():
-    limits = ThermalLimits(90, 83, 8)
-    hot = thermal_decision(cpu_temp_c=91, gpu_temps_c=[70], limits=limits, cpu_blocked=False, gpu_blocked=False)
-    assert hot.block_cpu is True
-    assert hot.block_gpu is False
-    cooling = thermal_decision(cpu_temp_c=85, gpu_temps_c=[], limits=limits, cpu_blocked=True, gpu_blocked=False)
-    assert cooling.block_cpu is True
-    cooled = thermal_decision(cpu_temp_c=80, gpu_temps_c=[], limits=limits, cpu_blocked=True, gpu_blocked=False)
-    assert cooled.block_cpu is False
-    unknown = thermal_decision(cpu_temp_c=None, gpu_temps_c=[], limits=limits, cpu_blocked=False, gpu_blocked=False)
-    assert unknown.block_cpu is False
 
 
 def test_magic_packet_layout():

@@ -30,9 +30,6 @@ def wallet_matches(coin: str, value: str) -> bool:
 
 APPLIED_KEYS = (
     "reserve_cores",
-    "cpu_temp_c",
-    "gpu_temp_c",
-    "resume_margin_c",
     "allow_concurrent_cpu_gpu",
     "cpu_enabled",
     "gpu_enabled",
@@ -145,9 +142,6 @@ def assign_config(settings, devices: dict) -> dict:
         "wallets": chosen_wallets,
         "pools": chosen_pools,
         "reserve_cores": int(settings.reserve_cores),
-        "cpu_temp_c": float(settings.cpu_temp_c),
-        "gpu_temp_c": float(settings.gpu_temp_c),
-        "resume_margin_c": float(settings.resume_margin_c),
         "allow_concurrent_cpu_gpu": bool(settings.allow_concurrent_cpu_gpu),
         "cpu_enabled": bool(settings.cpu_enabled),
         "gpu_enabled": bool(settings.gpu_enabled),
@@ -206,9 +200,6 @@ def public_client_setup(settings) -> dict:
         "wallets_set": {coin: coin in wallets for coin in COINS},
         "pools": {coin: _pool_for(coin, usable_pools(settings.pools)) for coin in COINS},
         "reserve_cores": int(settings.reserve_cores),
-        "cpu_temp_c": float(settings.cpu_temp_c),
-        "gpu_temp_c": float(settings.gpu_temp_c),
-        "resume_margin_c": float(settings.resume_margin_c),
         "allow_concurrent_cpu_gpu": bool(settings.allow_concurrent_cpu_gpu),
         "cpu_enabled": bool(settings.cpu_enabled),
         "gpu_enabled": bool(settings.gpu_enabled),
@@ -241,9 +232,6 @@ def profile_from_settings(settings) -> dict:
         "wallets": usable_wallets(settings.wallets),
         "pools": usable_pools(settings.pools),
         "reserve_cores": int(settings.reserve_cores),
-        "cpu_temp_c": float(settings.cpu_temp_c),
-        "gpu_temp_c": float(settings.gpu_temp_c),
-        "resume_margin_c": float(settings.resume_margin_c),
         "allow_concurrent_cpu_gpu": bool(settings.allow_concurrent_cpu_gpu),
         "cpu_enabled": bool(settings.cpu_enabled),
         "gpu_enabled": bool(settings.gpu_enabled),
@@ -299,12 +287,6 @@ def update_profile(settings, data: dict) -> None:
         settings.pools = pools
     if "reserve_cores" in data:
         settings.reserve_cores = _bounded_int(data["reserve_cores"], "Reserve cores", 0, 64)
-    if "cpu_temp_c" in data:
-        settings.cpu_temp_c = _bounded_float(data["cpu_temp_c"], "CPU temperature limit", 40, 110)
-    if "gpu_temp_c" in data:
-        settings.gpu_temp_c = _bounded_float(data["gpu_temp_c"], "GPU temperature limit", 40, 110)
-    if "resume_margin_c" in data:
-        settings.resume_margin_c = _bounded_float(data["resume_margin_c"], "Resume margin", 1, 40)
     if "client_poll_seconds" in data:
         settings.client_poll_seconds = _bounded_float(data["client_poll_seconds"], "Poll interval", 1, 300)
     if "allow_concurrent_cpu_gpu" in data:
@@ -330,12 +312,6 @@ def load_applied_file(secrets_file: str | None) -> dict:
 def _apply_numbers(settings, config: dict) -> None:
     if "reserve_cores" in config:
         settings.reserve_cores = _bounded_int(config["reserve_cores"], "Reserve cores", 0, 64)
-    if "cpu_temp_c" in config:
-        settings.cpu_temp_c = _bounded_float(config["cpu_temp_c"], "CPU temperature limit", 40, 110)
-    if "gpu_temp_c" in config:
-        settings.gpu_temp_c = _bounded_float(config["gpu_temp_c"], "GPU temperature limit", 40, 110)
-    if "resume_margin_c" in config:
-        settings.resume_margin_c = _bounded_float(config["resume_margin_c"], "Resume margin", 1, 40)
     if "poll_interval_seconds" in config:
         settings.poll_interval_seconds = _bounded_float(config["poll_interval_seconds"], "Poll interval", 1, 300)
     if "allow_concurrent_cpu_gpu" in config:
@@ -365,9 +341,6 @@ def _persist(settings) -> None:
     path.chmod(0o600)
     applied = {
         "reserve_cores": settings.reserve_cores,
-        "cpu_temp_c": settings.cpu_temp_c,
-        "gpu_temp_c": settings.gpu_temp_c,
-        "resume_margin_c": settings.resume_margin_c,
         "allow_concurrent_cpu_gpu": settings.allow_concurrent_cpu_gpu,
         "cpu_enabled": settings.cpu_enabled,
         "gpu_enabled": settings.gpu_enabled,

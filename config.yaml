@@ -1,5 +1,5 @@
 name: Solfleet
-version: "0.2.46"
+version: "0.2.47"
 slug: solfleet
 description: Permit a mining fleet only while a Home Assistant sensor says mining is allowed.
 arch:
@@ -29,9 +29,6 @@ options:
   pool_rvn: rvn.2miners.com:6060
   pool_zano: au.lproute.com:8866
   reserve_cores: 1
-  cpu_temp_c: 90
-  gpu_temp_c: 83
-  resume_margin_c: 8
   allow_concurrent_cpu_gpu: true
   cpu_enabled: true
   gpu_enabled: true
@@ -50,9 +47,6 @@ schema:
   pool_rvn: str
   pool_zano: str
   reserve_cores: int(0,64)
-  cpu_temp_c: int(40,110)
-  gpu_temp_c: int(40,110)
-  resume_margin_c: int(1,40)
   allow_concurrent_cpu_gpu: bool
   cpu_enabled: bool
   gpu_enabled: bool
