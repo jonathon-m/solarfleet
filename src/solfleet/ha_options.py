@@ -57,12 +57,12 @@ def options_to_mapping(options: dict, *, token: str) -> dict:
         "wallets": {
             "XMR": str(options.get("wallet_xmr") or "").strip(),
             "RVN": str(options.get("wallet_rvn") or "").strip(),
-            "ETC": str(options.get("wallet_etc") or "").strip(),
+            "EPIC": str(options.get("wallet_epic") or "").strip(),
         },
         "pools": {
             "XMR": _xmr_pool(options.get("pool_xmr")),
             "RVN": str(options.get("pool_rvn") or "rvn.2miners.com:6060").strip(),
-            "ETC": str(options.get("pool_etc") or "etc.2miners.com:1010").strip(),
+            "EPIC": str(options.get("pool_epic") or "epic.koboldpool.com:3560").strip(),
         },
         "reserve_cores": int(options.get("reserve_cores") if options.get("reserve_cores") is not None else 1),
         "cpu_temp_c": float(options.get("cpu_temp_c") or 90),

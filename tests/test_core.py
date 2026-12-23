@@ -158,10 +158,10 @@ def test_a_card_under_6gb_does_not_mine_a_gpu_coin():
         cpu_enabled=False,
     )
     assert chosen.chosen == []
-    assert any("6144 MiB" in note for note in chosen.notes)
+    assert any("6144 to 7999 MiB" in note for note in chosen.notes)
 
 
-def test_a_6gb_card_mines_ethereum_classic():
+def test_a_6gb_card_mines_epic_cash():
     catalog = load_catalog()
     inventory = Inventory(
         cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
@@ -175,8 +175,8 @@ def test_a_6gb_card_mines_ethereum_classic():
         allow_concurrent=False,
         cpu_enabled=False,
     )
-    assert result.chosen[0].coin == "ETC"
-    assert result.chosen[0].algorithm == "etchash"
+    assert result.chosen[0].coin == "EPIC"
+    assert result.chosen[0].algorithm == "progpow_epic"
     assert result.chosen[0].device_indices == [0]
 
 

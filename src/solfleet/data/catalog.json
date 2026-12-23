@@ -11,14 +11,14 @@
     {"match": "default", "hs": 450}
   ],
   "gpus": [
-    {"match": "rtx 4090", "kawpow_mhs": 55, "etchash_mhs": 120, "draw_watts": 320},
-    {"match": "rtx 4070", "kawpow_mhs": 28, "etchash_mhs": 62, "draw_watts": 180},
-    {"match": "rtx 3060", "kawpow_mhs": 21, "etchash_mhs": 42, "draw_watts": 130},
-    {"match": "gtx 1060", "kawpow_mhs": 12, "etchash_mhs": 22, "draw_watts": 90},
-    {"match": "rx 6600", "kawpow_mhs": 14, "etchash_mhs": 48, "draw_watts": 100},
-    {"match": "rx 580", "kawpow_mhs": 13, "etchash_mhs": 28, "draw_watts": 150},
-    {"match": "default_nvidia", "kawpow_mhs": 16, "etchash_mhs": 24, "draw_watts": 170},
-    {"match": "default_amd", "kawpow_mhs": 10, "etchash_mhs": 20, "draw_watts": 140}
+    {"match": "rtx 4090", "kawpow_mhs": 55, "epic_mhs": 55, "draw_watts": 320},
+    {"match": "rtx 4070", "kawpow_mhs": 28, "epic_mhs": 28, "draw_watts": 180},
+    {"match": "rtx 3060", "kawpow_mhs": 21, "epic_mhs": 20, "draw_watts": 130},
+    {"match": "gtx 1060", "kawpow_mhs": 12, "epic_mhs": 9, "draw_watts": 90},
+    {"match": "rx 6600", "kawpow_mhs": 14, "epic_mhs": 12, "draw_watts": 100},
+    {"match": "rx 580", "kawpow_mhs": 13, "epic_mhs": 10, "draw_watts": 150},
+    {"match": "default_nvidia", "kawpow_mhs": 16, "epic_mhs": 12, "draw_watts": 170},
+    {"match": "default_amd", "kawpow_mhs": 10, "epic_mhs": 9, "draw_watts": 140}
   ],
   "workloads": [
     {
@@ -45,16 +45,17 @@
       "min_memory_mb": 8000
     },
     {
-      "id": "ethereum-classic-etchash",
-      "coin": "ETC",
-      "coin_name": "Ethereum Classic",
-      "algorithm": "etchash",
+      "id": "epic-progpow",
+      "coin": "EPIC",
+      "coin_name": "Epic Cash",
+      "algorithm": "progpow_epic",
       "miner": "srbminer",
       "devices": ["nvidia", "amd"],
       "hashrate_unit": "MH/s",
-      "metric": "etchash_mhs",
-      "usd_per_unit_per_day": 0.004,
-      "min_memory_mb": 6144
+      "metric": "epic_mhs",
+      "usd_per_unit_per_day": 0.02,
+      "min_memory_mb": 6144,
+      "max_memory_mb": 7999
     }
   ]
 }

@@ -7,7 +7,7 @@ from solfleet.config import OrchestratorSettings
 
 XMR = "4" + "A" * 94
 RVN = "R" + "A" * 33
-ETC = "0x" + "a" * 40
+EPIC = "es" + "A" * 50
 
 
 def _settings(**overrides):
@@ -45,8 +45,8 @@ def test_chain_and_pool_balances_omit_the_address():
         "rvn.2miners.com": (200, {"stats": {"balance": 80_000_000}}),
     })
     rows = {row["coin"]: row for row in collect_balances(_settings(), fetch)}
-    assert set(rows) == {"XMR", "RVN", "ETC"}
-    assert rows["ETC"]["wallet_status"] == "unset"
+    assert set(rows) == {"XMR", "RVN", "EPIC"}
+    assert rows["EPIC"]["wallet_status"] == "unset"
     assert rows["RVN"]["wallet_amount"] == 12.5
     assert rows["RVN"]["wallet_detail"] == "On the Ravencoin chain."
     assert rows["RVN"]["pool_amount"] == 0.8
@@ -134,7 +134,7 @@ def test_overview_hides_the_address_after_a_refresh(tmp_path):
     assert rvn["wallet_amount"] == 3.25
     assert rvn["pool_amount"] == 1.0
     assert rvn["pool_page"] == "https://rvn.2miners.com/account/" + RVN
-    assert {row["coin"] for row in overview["balances"]} == {"XMR", "RVN", "ETC"}
+    assert {row["coin"] for row in overview["balances"]} == {"XMR", "RVN", "EPIC"}
 
 
 def test_2miners_404_means_the_pool_has_seen_no_share():
@@ -167,27 +167,24 @@ def test_the_previous_monero_pool_is_moved_to_c3pool(tmp_path):
     service = FleetService(settings)
     assert service.settings.pools["XMR"] == "mine.c3pool.com:13333"
     assert service.settings.pools["RVN"] == "rvn.2miners.com:6060"
-    assert service.settings.pools["ETC"] == "etc.2miners.com:1010"
+    assert service.settings.pools["EPIC"] == "epic.koboldpool.com:3560"
 
 
-def test_etc_pool_balance_uses_shannon_units():
-    def post(url, payload):
-        assert url == "https://etc.etcdesktop.com"
-        assert payload["method"] == "eth_getBalance"
-        return 200, {"result": hex(2 * 10**18)}
-
+def test_epic_pool_balance_is_already_in_coins():
+    address = EPIC + "@epicbox.stackwallet.com"
+    fetch = _fetch({"koboldpool.com/api/epic/miner/" + EPIC: (200, {"balance": 0.25})})
     rows = collect_balances(
-        _settings(wallets={"ETC": ETC}, pools={"ETC": "etc.2miners.com:1010"}),
-        _fetch({"etc.2miners.com": (200, {"stats": {"balance": 50_000_000}})}),
-        post=post,
+        _settings(wallets={"EPIC": address}, pools={"EPIC": "epic.koboldpool.com:3560"}),
+        fetch,
     )
-    etc = next(row for row in rows if row["coin"] == "ETC")
-    assert etc["wallet_amount"] == 2.0
-    assert etc["wallet_detail"] == "On the Ethereum Classic chain."
-    assert etc["pool_amount"] == 0.05
-    assert etc["payout_at"] == 0.1
-    assert etc["pool_page"] == "https://etc.2miners.com/account/" + ETC
-    assert ETC not in str({key: value for key, value in etc.items() if key != "pool_page"})
+    epic = next(row for row in rows if row["coin"] == "EPIC")
+    assert epic["wallet_status"] == "private"
+    assert epic["wallet_detail"] == "Epic Cash does not publish a balance for an address."
+    assert epic["pool_amount"] == 0.25
+    assert epic["payout_at"] == 0.5
+    assert epic["pool_page"] == "https://koboldpool.com/epic/wallet/" + address
+    assert address not in str({key: value for key, value in epic.items() if key != "pool_page"})
+    assert any(EPIC in url and "@" not in url for url in fetch.calls)
 
 
 def test_saved_ergo_and_alephium_wallets_are_dropped(tmp_path):

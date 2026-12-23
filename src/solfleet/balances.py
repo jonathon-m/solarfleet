@@ -1,6 +1,6 @@
 """Read wallet balances for the coins configured in the app.
 
-Ravencoin and Ethereum Classic publish an address balance. Monero does not: only the
+Ravencoin publishes an address balance. Monero and Epic Cash do not: only the
 pool's unpaid amount can be shown, and it is labeled as unpaid, not as the wallet.
 """
 
@@ -26,48 +26,25 @@ _B58 = "1-9A-HJ-NP-Za-km-z"
 ADDRESS_RE = {
     "XMR": re.compile(rf"^[48][{_B58}]{{94}}$|^4[{_B58}]{{105}}$"),
     "RVN": re.compile(rf"^R[{_B58}]{{25,40}}$"),
-    "ETC": re.compile(r"^0x[0-9a-fA-F]{40}$"),
+    "EPIC": re.compile(
+        r"^(?:es[A-Za-z0-9]{40,70}(?:@[A-Za-z0-9.-]{3,80})?|epic1[02-9ac-hj-np-z]{90,120})$"
+    ),
 }
-# 2Miners base units: RVN 10^8, ETC Shannon 10^9. C3Pool uses 10^12 atomic units.
-POOL_SCALE = {"XMR": 10**12, "RVN": 10**8, "ETC": 10**9}
-UNITS = {"XMR": "XMR", "RVN": "RVN", "ETC": "ETC"}
+# 2Miners base units: RVN 10^8. C3Pool uses 10^12 atomic units. Kobold reports EPIC as coins.
+POOL_SCALE = {"XMR": 10**12, "RVN": 10**8, "EPIC": 1}
+UNITS = {"XMR": "XMR", "RVN": "RVN", "EPIC": "EPIC"}
 # Default pool payouts. A miner can raise these on the pool's own settings page.
 PAYOUT_AT = {
     ("RVN", "2miners.com"): 10.0,
-    ("ETC", "2miners.com"): 0.1,
+    ("EPIC", "koboldpool.com"): 0.5,
     ("XMR", "c3pool.com"): 0.005,
     ("XMR", "c3pool.org"): 0.005,
 }
-ETC_RPC = "https://etc.etcdesktop.com"
 
 
 def looks_like_address(coin: str, address: str) -> bool:
     pattern = ADDRESS_RE.get(coin)
     return bool(pattern and pattern.fullmatch(address))
-
-
-def http_post_json(url: str, payload: dict, timeout: float = 4.0) -> tuple[int, object]:
-    body = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(
-        url,
-        data=body,
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "User-Agent": "solfleet",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read(1_000_000)
-            return response.status, _decode(raw)
-    except urllib.error.HTTPError as exc:
-        try:
-            raw = exc.read(100_000)
-        except Exception:
-            raw = b""
-        return exc.code, _decode(raw)
 
 
 def http_get_json(url: str, timeout: float = 4.0) -> tuple[int, object]:
@@ -87,14 +64,14 @@ def http_get_json(url: str, timeout: float = 4.0) -> tuple[int, object]:
         return exc.code, _decode(raw)
 
 
-def collect_balances(settings, fetch=http_get_json, post=http_post_json) -> list[dict]:
+def collect_balances(settings, fetch=http_get_json) -> list[dict]:
     wallets = usable_wallets(getattr(settings, "wallets", {}) or {})
     pools = usable_pools(getattr(settings, "pools", {}) or {})
     rows = []
     for coin in COINS:
         address = wallets.get(coin, "")
         pool = pools.get(coin) or DEFAULT_POOLS.get(coin, "")
-        rows.append(_one(coin, address, pool, fetch, post))
+        rows.append(_one(coin, address, pool, fetch))
     return rows
 
 
@@ -174,7 +151,7 @@ def _not_checked(_url: str):
     raise NotChecked()
 
 
-def _one(coin: str, address: str, pool: str, fetch, post=http_post_json) -> dict:
+def _one(coin: str, address: str, pool: str, fetch) -> dict:
     unit = UNITS[coin]
     row = {
         "coin": coin,
@@ -204,8 +181,11 @@ def _one(coin: str, address: str, pool: str, fetch, post=http_post_json) -> dict
     if coin == "XMR":
         row["wallet_status"] = "private"
         row["wallet_detail"] = "Monero does not publish a balance for an address."
+    elif coin == "EPIC":
+        row["wallet_status"] = "private"
+        row["wallet_detail"] = "Epic Cash does not publish a balance for an address."
     else:
-        _fill_chain(row, coin, address, fetch, post)
+        _fill_chain(row, coin, address, fetch)
     if pool:
         row["payout_at"] = payout_target(coin, pool)
         row["pool_page"] = pool_page(pool, address)
@@ -220,6 +200,8 @@ def pool_page(pool: str, address: str) -> str | None:
     host = pool.rsplit(":", 1)[0].lower()
     if host.endswith("2miners.com"):
         return f"https://{host}/account/{quote(address, safe='')}"
+    if host.endswith("koboldpool.com"):
+        return f"https://koboldpool.com/epic/wallet/{quote(address, safe='@')}"
     return None
 
 
@@ -231,11 +213,8 @@ def payout_target(coin: str, pool: str) -> float | None:
     return None
 
 
-def _fill_chain(row: dict, coin: str, address: str, fetch, post=http_post_json) -> None:
+def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
     quoted = quote(address, safe="")
-    if coin == "ETC":
-        _fill_etc_chain(row, address, post)
-        return
     if coin != "RVN":
         row["wallet_status"] = "unavailable"
         row["wallet_detail"] = "This coin does not publish a chain balance."
@@ -271,46 +250,10 @@ def _fill_chain(row: dict, coin: str, address: str, fetch, post=http_post_json) 
     row["wallet_detail"] = "On the Ravencoin chain."
 
 
-def _fill_etc_chain(row: dict, address: str, post) -> None:
-    payload = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "eth_getBalance",
-        "params": [address, "latest"],
-    }
-    try:
-        status, body = post(ETC_RPC, payload)
-    except NotChecked:
-        row["wallet_status"] = "pending"
-        row["wallet_detail"] = "Checking the explorer."
-        return
-    except Exception:
-        row["wallet_status"] = "unavailable"
-        row["wallet_detail"] = "The explorer did not answer."
-        return
-    if status != 200 or not isinstance(body, dict):
-        row["wallet_status"] = "unavailable"
-        row["wallet_detail"] = "The explorer did not return a balance."
-        return
-    raw = body.get("result")
-    if not isinstance(raw, str) or not raw.startswith("0x"):
-        row["wallet_status"] = "unavailable"
-        row["wallet_detail"] = "The explorer did not return a balance."
-        return
-    try:
-        wei = int(raw, 16)
-    except ValueError:
-        row["wallet_status"] = "unavailable"
-        row["wallet_detail"] = "The explorer did not return a balance."
-        return
-    row["wallet_status"] = "ok"
-    row["wallet_amount"] = wei / 10**18
-    row["wallet_detail"] = "On the Ethereum Classic chain."
-
-
 def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
     host = pool.rsplit(":", 1)[0].lower()
-    quoted = quote(address, safe="")
+    lookup = address.split("@", 1)[0] if coin == "EPIC" else address
+    quoted = quote(lookup, safe="")
     if host.endswith("supportxmr.com"):
         url = f"https://supportxmr.com/api/miner/{quoted}/stats"
         scale = 10**12
@@ -336,6 +279,11 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
         scale = POOL_SCALE[coin]
         field = "balance"
         nested = True
+    elif host.endswith("koboldpool.com"):
+        url = f"https://koboldpool.com/api/epic/miner/{quoted}"
+        scale = POOL_SCALE[coin]
+        field = "balance"
+        nested = False
     else:
         row["pool_status"] = "unsupported"
         row["pool_detail"] = "This pool does not publish a public balance."
@@ -355,6 +303,11 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
             row["pool_status"] = "unseen"
             row["pool_amount"] = None
             row["pool_detail"] = "2Miners has not seen a share from this address."
+            return
+        if host.endswith("koboldpool.com"):
+            row["pool_status"] = "unseen"
+            row["pool_amount"] = None
+            row["pool_detail"] = "Kobold Pool has not seen a share from this address."
             return
         row["pool_status"] = "ok"
         row["pool_amount"] = 0.0

@@ -21,6 +21,7 @@ def load_catalog() -> Catalog:
             usd_per_unit_per_day=float(item["usd_per_unit_per_day"]),
             lol_algo=item.get("lol_algo"),
             min_memory_mb=item.get("min_memory_mb"),
+            max_memory_mb=item.get("max_memory_mb"),
         )
         for item in raw["workloads"]
     ]

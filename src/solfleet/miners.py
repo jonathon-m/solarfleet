@@ -13,6 +13,10 @@ from solfleet.models import WorkloadChoice
 
 POOL_RE = re.compile(r"^[A-Za-z0-9.\-]{1,253}:[0-9]{2,5}$")
 WALLET_RE = re.compile(r"^[A-Za-z0-9]{20,128}$")
+# Epic Pay shows es… or es…@epicbox-server. Newer wallets show a 117-character epic1 address.
+EPIC_WALLET_RE = re.compile(
+    r"^(?:es[A-Za-z0-9]{40,70}(?:@[A-Za-z0-9.-]{3,80})?|epic1[02-9ac-hj-np-z]{90,120})$"
+)
 WORKER_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 HASH_LINE = re.compile(r"speed\s+10s/60s/15m\s+([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
 HASH_UNIT = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(kH/s|MH/s|GH/s|H/s)\s*$", re.IGNORECASE)
@@ -107,7 +111,7 @@ def build_xmrig(
     ]
 
 
-SRB_ALGORITHMS = {"kawpow", "etchash"}
+SRB_ALGORITHMS = {"kawpow", "progpow_epic"}
 
 
 def build_srbminer(
@@ -120,13 +124,16 @@ def build_srbminer(
     algorithm: str = "kawpow",
 ) -> list[str]:
     _require(POOL_RE, pool, "Pool")
-    _require(WALLET_RE, wallet, "Wallet")
+    wallet_re = EPIC_WALLET_RE if algorithm == "progpow_epic" else WALLET_RE
+    _require(wallet_re, wallet, "Wallet")
     _require(WORKER_RE, worker, "Worker name")
     if algorithm not in SRB_ALGORITHMS:
         raise LaunchError(f"SRBMiner cannot run {algorithm}.")
     worker = worker[:RIG_ID_MAX]
     if not devices:
         raise LaunchError("SRBMiner needs at least one GPU index.")
+    # Kobold wants epic1 addresses joined to the worker with +, and es addresses with a dot.
+    login = f"{wallet}+{worker}" if wallet.startswith("epic1") else f"{wallet}.{worker}"
     return [
         binary,
         "--algorithm",
@@ -134,7 +141,7 @@ def build_srbminer(
         "--pool",
         pool,
         "--wallet",
-        f"{wallet}.{worker}",
+        login,
         "--password",
         "x",
         "--disable-cpu",

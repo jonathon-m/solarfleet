@@ -6,21 +6,26 @@ from pathlib import Path
 
 import yaml
 
-from solfleet.miners import POOL_RE, WALLET_RE
+from solfleet.miners import EPIC_WALLET_RE, POOL_RE, WALLET_RE
 
-COINS = ("XMR", "RVN", "ETC")
-COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "ETC": "Ethereum Classic"}
+COINS = ("XMR", "RVN", "EPIC")
+COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "EPIC": "Epic Cash"}
 DEFAULT_POOLS = {
     "XMR": "mine.c3pool.com:13333",
     "RVN": "rvn.2miners.com:6060",
-    "ETC": "etc.2miners.com:1010",
+    "EPIC": "epic.koboldpool.com:3560",
 }
 # The previous default. A saved copy of this exact pool is moved to the new default.
 PREVIOUS_XMR_POOL = "pool.supportxmr.com:3333"
 # Dated 2026-12-24. A card mines a coin only when its reported memory meets the floor.
 # KawPow epoch 624 needs 6016 MB, and a card reporting 6144 MiB could not allocate it.
-# Ravencoin therefore starts at 8000 MiB. Ethereum Classic's DAG is about 4488 MB and fits 6144 MiB.
-GPU_COIN_MEMORY_MB = {"ETC": 6144, "RVN": 8000}
+# Ravencoin therefore starts at 8000 MiB. Epic Cash ProgPoW fits a card that reports 6144 MiB.
+GPU_COIN_MEMORY_MB = {"EPIC": 6144, "RVN": 8000}
+
+
+def wallet_matches(coin: str, value: str) -> bool:
+    pattern = EPIC_WALLET_RE if coin == "EPIC" else WALLET_RE
+    return pattern.fullmatch(value) is not None
 APPLIED_KEYS = (
     "reserve_cores",
     "cpu_temp_c",
@@ -39,7 +44,7 @@ def usable_wallets(raw: object) -> dict[str, str]:
     wallets: dict[str, str] = {}
     for coin in COINS:
         value = raw.get(coin)
-        if isinstance(value, str) and WALLET_RE.fullmatch(value.strip()):
+        if isinstance(value, str) and wallet_matches(coin, value.strip()):
             wallets[coin] = value.strip()
     return wallets
 
@@ -97,12 +102,12 @@ def coins_for_devices(devices: dict, *, cpu_enabled: bool, gpu_enabled: bool) ->
             for gpu in devices.get("gpus") or []
             if gpu.get("runtime_ok") and isinstance(gpu.get("memory_mb"), int)
         ]
-        etc_floor = GPU_COIN_MEMORY_MB["ETC"]
+        epic_floor = GPU_COIN_MEMORY_MB["EPIC"]
         rvn_floor = GPU_COIN_MEMORY_MB["RVN"]
         if any(memory >= rvn_floor for memory in ready):
             coins.append("RVN")
-        if any(etc_floor <= memory < rvn_floor for memory in ready):
-            coins.append("ETC")
+        if any(epic_floor <= memory < rvn_floor for memory in ready):
+            coins.append("EPIC")
     return coins
 
 
@@ -272,7 +277,7 @@ def update_profile(settings, data: dict) -> None:
             value = incoming[coin]
             if value is None or (isinstance(value, str) and not value.strip()):
                 continue
-            if not isinstance(value, str) or WALLET_RE.fullmatch(value.strip()) is None:
+            if not isinstance(value, str) or not wallet_matches(coin, value.strip()):
                 raise ValueError(f"The {COIN_NAMES[coin]} wallet is not a usable address.")
             wallets[coin] = value.strip()
     settings.wallets = wallets

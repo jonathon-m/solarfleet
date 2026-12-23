@@ -19,11 +19,11 @@ mining_allowed_sensor: binary_sensor.mining_allowed
 wallets:
   XMR: ""
   RVN: ""
-  ETC: ""
+  EPIC: ""
 pools:
   XMR: mine.c3pool.com:13333
   RVN: rvn.2miners.com:6060
-  ETC: etc.2miners.com:1010
+  EPIC: epic.koboldpool.com:3560
 reserve_cores: 1
 cpu_temp_c: 90
 gpu_temp_c: 83

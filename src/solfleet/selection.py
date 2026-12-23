@@ -151,16 +151,27 @@ def _consider(
     if spec.miner not in installed_miners:
         notes.append(f"Skipped {spec.id}: {spec.miner} is not installed.")
         return None
-    if device != "cpu" and spec.min_memory_mb is not None:
+    if device != "cpu" and (spec.min_memory_mb is not None or spec.max_memory_mb is not None):
         fitted = [
             gpu
             for gpu in groups[device]
-            if gpu.memory_mb is not None and gpu.memory_mb >= spec.min_memory_mb
+            if gpu.memory_mb is not None
+            and (spec.min_memory_mb is None or gpu.memory_mb >= spec.min_memory_mb)
+            and (spec.max_memory_mb is None or gpu.memory_mb <= spec.max_memory_mb)
         ]
         if not fitted:
-            notes.append(
-                f"Skipped {spec.id} on {device}: no GPU reports at least {spec.min_memory_mb} MiB."
-            )
+            if spec.max_memory_mb is not None and spec.min_memory_mb is not None:
+                notes.append(
+                    f"Skipped {spec.id} on {device}: no GPU reports {spec.min_memory_mb} to {spec.max_memory_mb} MiB."
+                )
+            elif spec.min_memory_mb is not None:
+                notes.append(
+                    f"Skipped {spec.id} on {device}: no GPU reports at least {spec.min_memory_mb} MiB."
+                )
+            else:
+                notes.append(
+                    f"Skipped {spec.id} on {device}: no GPU reports at most {spec.max_memory_mb} MiB."
+                )
             return None
     if require_wallets and not _usable_wallet(wallets, spec.coin):
         notes.append(f"Skipped {spec.id}: the {spec.coin} wallet is not configured.")
@@ -227,11 +238,13 @@ def _estimate(
         return hashrate, draw, label, defaulted, used, []
 
     gpus = [gpu for gpu in inventory.gpus if gpu.vendor == device and gpu.runtime_ok]
-    if spec.min_memory_mb is not None:
+    if spec.min_memory_mb is not None or spec.max_memory_mb is not None:
         gpus = [
             gpu
             for gpu in gpus
-            if gpu.memory_mb is not None and gpu.memory_mb >= spec.min_memory_mb
+            if gpu.memory_mb is not None
+            and (spec.min_memory_mb is None or gpu.memory_mb >= spec.min_memory_mb)
+            and (spec.max_memory_mb is None or gpu.memory_mb <= spec.max_memory_mb)
         ]
     total_hash = 0.0
     total_draw = 0.0

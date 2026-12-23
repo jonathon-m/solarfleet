@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.43"',
+                'version = "0.2.44"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -632,7 +632,7 @@ The controller runs as `ssmf`, not as root. The only root command it may run is 
 `provision.sh` downloads the pinned miners and checks their checksums before installing them.
 
 - CPU / RandomX: XMRig 6.27.0 at `/usr/local/bin/xmrig`.
-- NVIDIA and AMD GPUs: SRBMiner-MULTI 3.9.9 at `/usr/local/bin/SRBMiner-MULTI` for Ravencoin or Ethereum Classic.
+- NVIDIA and AMD GPUs: SRBMiner-MULTI 3.9.9 at `/usr/local/bin/SRBMiner-MULTI` for Ravencoin or Epic Cash.
 - A later boot runs the same installer only when a binary is missing or does not match the pin.
 - These builds are for x86_64. Another architecture is reported and left without a miner.
 - On first boot the PC installs the GPU runtime itself. NVIDIA gets the Ubuntu compute driver and `nvidia-smi`. A GTX 10-series card gets the proprietary 580 driver. AMD gets the OpenCL runtime. The PC reboots if the new driver needs it.

@@ -229,7 +229,7 @@ function renderPool(rows) {
       link.href = row.pool_page;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.textContent = "Open the 2Miners account";
+      link.textContent = row.coin === "EPIC" ? "Open the Kobold Pool account" : "Open the 2Miners account";
       item.append(link);
     }
     root.append(item);
@@ -614,7 +614,7 @@ function render(data) {
     const form = $("client-setup");
     form.pool_xmr.value = setup.pools.XMR || "";
     form.pool_rvn.value = setup.pools.RVN || "";
-    form.pool_etc.value = setup.pools.ETC || "";
+    form.pool_epic.value = setup.pools.EPIC || "";
     form.reserve_cores.value = setup.reserve_cores;
     form.cpu_temp_c.value = setup.cpu_temp_c;
     form.gpu_temp_c.value = setup.gpu_temp_c;
@@ -623,7 +623,7 @@ function render(data) {
     form.cpu_enabled.checked = setup.cpu_enabled;
     form.gpu_enabled.checked = setup.gpu_enabled;
     form.allow_concurrent_cpu_gpu.checked = setup.allow_concurrent_cpu_gpu;
-    const names = { XMR: "Monero", RVN: "Ravencoin", ETC: "Ethereum Classic" };
+    const names = { XMR: "Monero", RVN: "Ravencoin", EPIC: "Epic Cash" };
     const set = Object.entries(setup.wallets_set || []).filter(([, on]) => on).map(([coin]) => names[coin] || coin);
     $("wallet-state").textContent = set.length ? "Saved in the app: " + set.join(", ") + "." : "No wallets saved yet.";
     setupReady = true;
@@ -669,13 +669,13 @@ $("client-setup").addEventListener("submit", async (event) => {
   const wallets = {};
   if (form.wallet_xmr.value.trim()) wallets.XMR = form.wallet_xmr.value.trim();
   if (form.wallet_rvn.value.trim()) wallets.RVN = form.wallet_rvn.value.trim();
-  if (form.wallet_etc.value.trim()) wallets.ETC = form.wallet_etc.value.trim();
+  if (form.wallet_epic.value.trim()) wallets.EPIC = form.wallet_epic.value.trim();
   const body = {
     wallets,
     pools: {
       XMR: form.pool_xmr.value.trim(),
       RVN: form.pool_rvn.value.trim(),
-      ETC: form.pool_etc.value.trim(),
+      EPIC: form.pool_epic.value.trim(),
     },
     reserve_cores: Number(form.reserve_cores.value),
     cpu_temp_c: Number(form.cpu_temp_c.value),
@@ -690,7 +690,7 @@ $("client-setup").addEventListener("submit", async (event) => {
     await api("api/client-setup", body);
     form.wallet_xmr.value = "";
     form.wallet_rvn.value = "";
-    form.wallet_etc.value = "";
+    form.wallet_epic.value = "";
     setupReady = false;
     await refresh();
   } catch (error) {
