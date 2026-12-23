@@ -219,7 +219,7 @@ code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-si
   gap: 0.55rem 1rem;
   align-items: center;
 }
-#client-setup button[type="submit"] { flex-basis: 100%; width: max-content; }
+#client-setup button[type="submit"] { flex: 0 0 auto; margin-right: auto; }
 
 .section-head, .panel h2 {
   display: flex;
