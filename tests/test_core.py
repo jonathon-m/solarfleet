@@ -128,6 +128,20 @@ def test_randomx_threads_follow_l3_cache():
     )
     assert capped.chosen[0].threads == 4
 
+    odd = Inventory(
+        cpu=CpuInfo("Intel Core i5-9500", 6, 6, l3_kb=9216),
+        memory_mb=16000,
+        gpus=[],
+    )
+    rounded = select_workloads(
+        odd,
+        catalog,
+        installed_miners={"xmrig"},
+        reserve_cores=1,
+        gpu_enabled=False,
+    )
+    assert rounded.chosen[0].threads == 5
+
 
 def test_a_card_under_6gb_does_not_mine_ravencoin():
     catalog = load_catalog()
