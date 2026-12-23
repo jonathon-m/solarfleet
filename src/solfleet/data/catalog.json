@@ -11,14 +11,14 @@
     {"match": "default", "hs": 450}
   ],
   "gpus": [
-    {"match": "rtx 4090", "kawpow_mhs": 55, "epic_mhs": 55, "draw_watts": 320},
-    {"match": "rtx 4070", "kawpow_mhs": 28, "epic_mhs": 28, "draw_watts": 180},
-    {"match": "rtx 3060", "kawpow_mhs": 21, "epic_mhs": 20, "draw_watts": 130},
-    {"match": "gtx 1060", "kawpow_mhs": 12, "epic_mhs": 9, "draw_watts": 90},
-    {"match": "rx 6600", "kawpow_mhs": 14, "epic_mhs": 12, "draw_watts": 100},
-    {"match": "rx 580", "kawpow_mhs": 13, "epic_mhs": 10, "draw_watts": 150},
-    {"match": "default_nvidia", "kawpow_mhs": 16, "epic_mhs": 12, "draw_watts": 170},
-    {"match": "default_amd", "kawpow_mhs": 10, "epic_mhs": 9, "draw_watts": 140}
+    {"match": "rtx 4090", "kawpow_mhs": 55, "zano_mhs": 55, "draw_watts": 320},
+    {"match": "rtx 4070", "kawpow_mhs": 28, "zano_mhs": 28, "draw_watts": 180},
+    {"match": "rtx 3060", "kawpow_mhs": 21, "zano_mhs": 20, "draw_watts": 130},
+    {"match": "gtx 1060", "kawpow_mhs": 12, "zano_mhs": 9, "draw_watts": 90},
+    {"match": "rx 6600", "kawpow_mhs": 14, "zano_mhs": 12, "draw_watts": 100},
+    {"match": "rx 580", "kawpow_mhs": 13, "zano_mhs": 10, "draw_watts": 150},
+    {"match": "default_nvidia", "kawpow_mhs": 16, "zano_mhs": 12, "draw_watts": 170},
+    {"match": "default_amd", "kawpow_mhs": 10, "zano_mhs": 9, "draw_watts": 140}
   ],
   "workloads": [
     {
@@ -45,15 +45,15 @@
       "min_memory_mb": 8000
     },
     {
-      "id": "epic-progpow",
-      "coin": "EPIC",
-      "coin_name": "Epic Cash",
-      "algorithm": "progpow_epic",
+      "id": "zano-progpowz",
+      "coin": "ZANO",
+      "coin_name": "Zano",
+      "algorithm": "progpow_zano",
       "miner": "srbminer",
       "devices": ["nvidia", "amd"],
       "hashrate_unit": "MH/s",
-      "metric": "epic_mhs",
-      "usd_per_unit_per_day": 0.02,
+      "metric": "zano_mhs",
+      "usd_per_unit_per_day": 0.015,
       "min_memory_mb": 6144,
       "max_memory_mb": 7999
     }

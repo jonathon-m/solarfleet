@@ -66,26 +66,17 @@ def test_srbminer_asks_for_a_short_hashrate_report():
     )
     assert argv[argv.index("--hashrate-report-interval") + 1] == "10"
     assert argv[argv.index("--algorithm") + 1] == "kawpow"
-    epic = build_srbminer(
+    zano = build_srbminer(
         "/usr/local/bin/SRBMiner-MULTI",
-        pool="epic.koboldpool.com:3560",
-        wallet="es" + "A" * 50 + "@epicbox.stackwallet.com",
+        pool="au.lproute.com:8866",
+        wallet="Zx" + "A" * 95,
         worker="shed",
         devices=[0],
-        algorithm="progpow_epic",
+        algorithm="progpow_zano",
     )
-    assert epic[epic.index("--algorithm") + 1] == "progpow_epic"
-    assert epic[epic.index("--pool") + 1] == "epic.koboldpool.com:3560"
-    assert epic[epic.index("--wallet") + 1] == "es" + "A" * 50 + "@epicbox.stackwallet.com.shed"
-    epic1 = build_srbminer(
-        "/usr/local/bin/SRBMiner-MULTI",
-        pool="epic.koboldpool.com:3560",
-        wallet="epic1" + "q" * 112,
-        worker="shed",
-        devices=[0],
-        algorithm="progpow_epic",
-    )
-    assert epic1[epic1.index("--wallet") + 1] == "epic1" + "q" * 112 + "+shed"
+    assert zano[zano.index("--algorithm") + 1] == "progpow_zano"
+    assert zano[zano.index("--pool") + 1] == "au.lproute.com:8866"
+    assert zano[zano.index("--wallet") + 1] == "Zx" + "A" * 95 + ".shed"
     long_name = build_srbminer(
         "/usr/local/bin/SRBMiner-MULTI",
         pool="rvn.2miners.com:6060",

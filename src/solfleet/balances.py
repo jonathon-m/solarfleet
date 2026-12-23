@@ -1,6 +1,6 @@
 """Read wallet balances for the coins configured in the app.
 
-Ravencoin publishes an address balance. Monero and Epic Cash do not: only the
+Ravencoin publishes an address balance. Monero and Zano do not: only the
 pool's unpaid amount can be shown, and it is labeled as unpaid, not as the wallet.
 """
 
@@ -26,17 +26,16 @@ _B58 = "1-9A-HJ-NP-Za-km-z"
 ADDRESS_RE = {
     "XMR": re.compile(rf"^[48][{_B58}]{{94}}$|^4[{_B58}]{{105}}$"),
     "RVN": re.compile(rf"^R[{_B58}]{{25,40}}$"),
-    "EPIC": re.compile(
-        r"^(?:es[A-Za-z0-9]{40,70}(?:@[A-Za-z0-9.-]{3,80})?|epic1[02-9ac-hj-np-z]{90,120})$"
-    ),
+    "ZANO": re.compile(r"^Zx[1-9A-HJ-NP-Za-km-z]{90,120}$"),
 }
-# 2Miners base units: RVN 10^8. C3Pool uses 10^12 atomic units. Kobold reports EPIC as coins.
-POOL_SCALE = {"XMR": 10**12, "RVN": 10**8, "EPIC": 1}
-UNITS = {"XMR": "XMR", "RVN": "RVN", "EPIC": "EPIC"}
+# 2Miners base units: RVN 10^8. C3Pool and LuckyPool use 10^12 atomic units.
+POOL_SCALE = {"XMR": 10**12, "RVN": 10**8, "ZANO": 10**12}
+UNITS = {"XMR": "XMR", "RVN": "RVN", "ZANO": "ZANO"}
 # Default pool payouts. A miner can raise these on the pool's own settings page.
 PAYOUT_AT = {
     ("RVN", "2miners.com"): 10.0,
-    ("EPIC", "koboldpool.com"): 0.5,
+    ("ZANO", "lproute.com"): 1.0,
+    ("ZANO", "luckypool.io"): 1.0,
     ("XMR", "c3pool.com"): 0.005,
     ("XMR", "c3pool.org"): 0.005,
 }
@@ -181,9 +180,9 @@ def _one(coin: str, address: str, pool: str, fetch) -> dict:
     if coin == "XMR":
         row["wallet_status"] = "private"
         row["wallet_detail"] = "Monero does not publish a balance for an address."
-    elif coin == "EPIC":
+    elif coin == "ZANO":
         row["wallet_status"] = "private"
-        row["wallet_detail"] = "Epic Cash does not publish a balance for an address."
+        row["wallet_detail"] = "Zano does not publish a balance for an address."
     else:
         _fill_chain(row, coin, address, fetch)
     if pool:
@@ -200,8 +199,8 @@ def pool_page(pool: str, address: str) -> str | None:
     host = pool.rsplit(":", 1)[0].lower()
     if host.endswith("2miners.com"):
         return f"https://{host}/account/{quote(address, safe='')}"
-    if host.endswith("koboldpool.com"):
-        return f"https://koboldpool.com/epic/wallet/{quote(address, safe='@')}"
+    if host.endswith("lproute.com") or host.endswith("luckypool.io"):
+        return "https://zano.luckypool.io/miner-stats"
     return None
 
 
@@ -252,8 +251,7 @@ def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
 
 def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
     host = pool.rsplit(":", 1)[0].lower()
-    lookup = address.split("@", 1)[0] if coin == "EPIC" else address
-    quoted = quote(lookup, safe="")
+    quoted = quote(address, safe="")
     if host.endswith("supportxmr.com"):
         url = f"https://supportxmr.com/api/miner/{quoted}/stats"
         scale = 10**12
@@ -279,11 +277,11 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
         scale = POOL_SCALE[coin]
         field = "balance"
         nested = True
-    elif host.endswith("koboldpool.com"):
-        url = f"https://koboldpool.com/api/epic/miner/{quoted}"
+    elif host.endswith("lproute.com") or host.endswith("luckypool.io"):
+        url = f"https://zano.luckypool.io/api/stats_address?address={quoted}"
         scale = POOL_SCALE[coin]
         field = "balance"
-        nested = False
+        nested = True
     else:
         row["pool_status"] = "unsupported"
         row["pool_detail"] = "This pool does not publish a public balance."
@@ -304,14 +302,18 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
             row["pool_amount"] = None
             row["pool_detail"] = "2Miners has not seen a share from this address."
             return
-        if host.endswith("koboldpool.com"):
+        if host.endswith("lproute.com") or host.endswith("luckypool.io"):
             row["pool_status"] = "unseen"
             row["pool_amount"] = None
-            row["pool_detail"] = "Kobold Pool has not seen a share from this address."
+            row["pool_detail"] = "LuckyPool has not seen a share from this address."
             return
         row["pool_status"] = "ok"
         row["pool_amount"] = 0.0
         row["pool_detail"] = f"Nothing unpaid at {host} yet."
+        return
+    if status == 400 and (host.endswith("lproute.com") or host.endswith("luckypool.io")):
+        row["pool_status"] = "unavailable"
+        row["pool_detail"] = "LuckyPool rejected this address."
         return
     if status != 200 or not isinstance(body, dict):
         row["pool_status"] = "unavailable"
@@ -323,6 +325,8 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
         row["pool_detail"] = "The pool did not return a balance."
         return
     amount = _number(source.get(field), scale=scale)
+    if amount is None and (host.endswith("lproute.com") or host.endswith("luckypool.io")):
+        amount = _luckypool_unpaid(source, scale)
     if amount is None:
         row["pool_status"] = "unavailable"
         row["pool_detail"] = "The pool did not return a balance."
@@ -330,6 +334,15 @@ def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:
     row["pool_status"] = "ok"
     row["pool_amount"] = amount
     row["pool_detail"] = f"Unpaid at {host}."
+
+
+def _luckypool_unpaid(source: dict, scale: int) -> float | None:
+    # LuckyPool's miner page totals unlocked, locked, and reserved atomic units.
+    parts = [_number(source.get(key)) for key in ("unlocked", "locked", "reserved")]
+    if all(part is None for part in parts):
+        return None
+    total = sum(part or 0 for part in parts)
+    return float(Decimal(str(total)) / Decimal(scale))
 
 
 def _number(value: object, scale: int | None = None) -> float | None:

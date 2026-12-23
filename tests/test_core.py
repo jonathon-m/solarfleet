@@ -161,7 +161,7 @@ def test_a_card_under_6gb_does_not_mine_a_gpu_coin():
     assert any("6144 to 7999 MiB" in note for note in chosen.notes)
 
 
-def test_a_6gb_card_mines_epic_cash():
+def test_a_6gb_card_mines_zano():
     catalog = load_catalog()
     inventory = Inventory(
         cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
@@ -175,8 +175,8 @@ def test_a_6gb_card_mines_epic_cash():
         allow_concurrent=False,
         cpu_enabled=False,
     )
-    assert result.chosen[0].coin == "EPIC"
-    assert result.chosen[0].algorithm == "progpow_epic"
+    assert result.chosen[0].coin == "ZANO"
+    assert result.chosen[0].algorithm == "progpow_zano"
     assert result.chosen[0].device_indices == [0]
 
 

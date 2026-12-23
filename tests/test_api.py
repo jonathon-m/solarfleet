@@ -380,7 +380,7 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
         gpu = client.get("/api/v1/permission/rig-gpu", headers=headers).json()
         assert gpu["config"]["wallets"]["XMR"] == xmr
         assert gpu["config"]["wallets"]["RVN"] == rvn
-        assert "EPIC" not in gpu["config"]["wallets"]
+        assert "ZANO" not in gpu["config"]["wallets"]
         assert "ERG" not in gpu["config"]["wallets"]
         assert "ALPH" not in gpu["config"]["missing_wallets"]
         assert gpu["config"]["missing_wallets"] == []
@@ -396,11 +396,11 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
         dark = client.get("/api/v1/permission/rig-dark", headers=headers).json()
         assert dark["config"]["wallets"] == {}
 
-        epic = "es" + "B" * 50 + "@epicbox.stackwallet.com"
+        zano = "Zx" + "B" * 95
         client.post(
             "/api/client-setup",
             headers={"Authorization": "Bearer fleet-token-unique"},
-            json={"wallets": {"EPIC": epic}},
+            json={"wallets": {"ZANO": zano}},
         )
         client.post(
             "/api/v1/machines/rig-6gb/status",
@@ -414,9 +414,9 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
             },
         )
         six = client.get("/api/v1/permission/rig-6gb", headers=headers).json()
-        assert six["config"]["wallets"]["EPIC"] == epic
+        assert six["config"]["wallets"]["ZANO"] == zano
         assert "RVN" not in six["config"]["wallets"]
-        assert six["config"]["pools"]["EPIC"] == "epic.koboldpool.com:3560"
+        assert six["config"]["pools"]["ZANO"] == "au.lproute.com:8866"
 
         overview = client.get("/api/overview").json()
         encoded = str(overview)
@@ -484,8 +484,8 @@ def test_addon_options_keep_only_the_mining_sensor(tmp_path):
     assert mapped["client_poll_seconds"] == 20
     assert mapped["pools"]["XMR"] == "mine.c3pool.com:13333"
     assert mapped["pools"]["RVN"] == "rvn.2miners.com:6060"
-    assert mapped["wallets"]["EPIC"] == ""
-    assert mapped["pools"]["EPIC"] == "epic.koboldpool.com:3560"
+    assert mapped["wallets"]["ZANO"] == ""
+    assert mapped["pools"]["ZANO"] == "au.lproute.com:8866"
     assert "ERG" not in mapped["wallets"]
     assert "ALPH" not in mapped["pools"]
     moved = options_to_mapping({"pool_xmr": "pool.supportxmr.com:3333"}, token="abc")

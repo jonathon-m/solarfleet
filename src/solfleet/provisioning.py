@@ -6,26 +6,28 @@ from pathlib import Path
 
 import yaml
 
-from solfleet.miners import EPIC_WALLET_RE, POOL_RE, WALLET_RE
+from solfleet.miners import POOL_RE, WALLET_RE, ZANO_WALLET_RE
 
-COINS = ("XMR", "RVN", "EPIC")
-COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "EPIC": "Epic Cash"}
+COINS = ("XMR", "RVN", "ZANO")
+COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "ZANO": "Zano"}
 DEFAULT_POOLS = {
     "XMR": "mine.c3pool.com:13333",
     "RVN": "rvn.2miners.com:6060",
-    "EPIC": "epic.koboldpool.com:3560",
+    "ZANO": "au.lproute.com:8866",
 }
 # The previous default. A saved copy of this exact pool is moved to the new default.
 PREVIOUS_XMR_POOL = "pool.supportxmr.com:3333"
 # Dated 2026-12-24. A card mines a coin only when its reported memory meets the floor.
 # KawPow epoch 624 needs 6016 MB, and a card reporting 6144 MiB could not allocate it.
-# Ravencoin therefore starts at 8000 MiB. Epic Cash ProgPoW fits a card that reports 6144 MiB.
-GPU_COIN_MEMORY_MB = {"EPIC": 6144, "RVN": 8000}
+# Ravencoin therefore starts at 8000 MiB. Zano ProgPoWZ fits a card that reports 6144 MiB.
+GPU_COIN_MEMORY_MB = {"ZANO": 6144, "RVN": 8000}
 
 
 def wallet_matches(coin: str, value: str) -> bool:
-    pattern = EPIC_WALLET_RE if coin == "EPIC" else WALLET_RE
+    pattern = ZANO_WALLET_RE if coin == "ZANO" else WALLET_RE
     return pattern.fullmatch(value) is not None
+
+
 APPLIED_KEYS = (
     "reserve_cores",
     "cpu_temp_c",
@@ -102,12 +104,12 @@ def coins_for_devices(devices: dict, *, cpu_enabled: bool, gpu_enabled: bool) ->
             for gpu in devices.get("gpus") or []
             if gpu.get("runtime_ok") and isinstance(gpu.get("memory_mb"), int)
         ]
-        epic_floor = GPU_COIN_MEMORY_MB["EPIC"]
+        zano_floor = GPU_COIN_MEMORY_MB["ZANO"]
         rvn_floor = GPU_COIN_MEMORY_MB["RVN"]
         if any(memory >= rvn_floor for memory in ready):
             coins.append("RVN")
-        if any(epic_floor <= memory < rvn_floor for memory in ready):
-            coins.append("EPIC")
+        if any(zano_floor <= memory < rvn_floor for memory in ready):
+            coins.append("ZANO")
     return coins
 
 

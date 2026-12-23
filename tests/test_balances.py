@@ -7,7 +7,7 @@ from solfleet.config import OrchestratorSettings
 
 XMR = "4" + "A" * 94
 RVN = "R" + "A" * 33
-EPIC = "es" + "A" * 50
+ZANO = "Zx" + "A" * 95
 
 
 def _settings(**overrides):
@@ -45,8 +45,8 @@ def test_chain_and_pool_balances_omit_the_address():
         "rvn.2miners.com": (200, {"stats": {"balance": 80_000_000}}),
     })
     rows = {row["coin"]: row for row in collect_balances(_settings(), fetch)}
-    assert set(rows) == {"XMR", "RVN", "EPIC"}
-    assert rows["EPIC"]["wallet_status"] == "unset"
+    assert set(rows) == {"XMR", "RVN", "ZANO"}
+    assert rows["ZANO"]["wallet_status"] == "unset"
     assert rows["RVN"]["wallet_amount"] == 12.5
     assert rows["RVN"]["wallet_detail"] == "On the Ravencoin chain."
     assert rows["RVN"]["pool_amount"] == 0.8
@@ -134,7 +134,7 @@ def test_overview_hides_the_address_after_a_refresh(tmp_path):
     assert rvn["wallet_amount"] == 3.25
     assert rvn["pool_amount"] == 1.0
     assert rvn["pool_page"] == "https://rvn.2miners.com/account/" + RVN
-    assert {row["coin"] for row in overview["balances"]} == {"XMR", "RVN", "EPIC"}
+    assert {row["coin"] for row in overview["balances"]} == {"XMR", "RVN", "ZANO"}
 
 
 def test_2miners_404_means_the_pool_has_seen_no_share():
@@ -167,24 +167,38 @@ def test_the_previous_monero_pool_is_moved_to_c3pool(tmp_path):
     service = FleetService(settings)
     assert service.settings.pools["XMR"] == "mine.c3pool.com:13333"
     assert service.settings.pools["RVN"] == "rvn.2miners.com:6060"
-    assert service.settings.pools["EPIC"] == "epic.koboldpool.com:3560"
+    assert service.settings.pools["ZANO"] == "au.lproute.com:8866"
 
 
-def test_epic_pool_balance_is_already_in_coins():
-    address = EPIC + "@epicbox.stackwallet.com"
-    fetch = _fetch({"koboldpool.com/api/epic/miner/" + EPIC: (200, {"balance": 0.25})})
+def test_zano_pool_balance_is_atomic_units():
+    fetch = _fetch({
+        "zano.luckypool.io/api/stats_address": (
+            200,
+            {"stats": {"unlocked": "200000000000", "locked": "50000000000", "reserved": "0"}},
+        )
+    })
     rows = collect_balances(
-        _settings(wallets={"EPIC": address}, pools={"EPIC": "epic.koboldpool.com:3560"}),
+        _settings(wallets={"ZANO": ZANO}, pools={"ZANO": "au.lproute.com:8866"}),
         fetch,
     )
-    epic = next(row for row in rows if row["coin"] == "EPIC")
-    assert epic["wallet_status"] == "private"
-    assert epic["wallet_detail"] == "Epic Cash does not publish a balance for an address."
-    assert epic["pool_amount"] == 0.25
-    assert epic["payout_at"] == 0.5
-    assert epic["pool_page"] == "https://koboldpool.com/epic/wallet/" + address
-    assert address not in str({key: value for key, value in epic.items() if key != "pool_page"})
-    assert any(EPIC in url and "@" not in url for url in fetch.calls)
+    zano = next(row for row in rows if row["coin"] == "ZANO")
+    assert zano["wallet_status"] == "private"
+    assert zano["wallet_detail"] == "Zano does not publish a balance for an address."
+    assert zano["pool_amount"] == 0.25
+    assert zano["payout_at"] == 1.0
+    assert zano["pool_page"] == "https://zano.luckypool.io/miner-stats"
+    assert ZANO not in str({key: value for key, value in zano.items() if key != "pool_page"})
+    assert any(ZANO in url for url in fetch.calls)
+
+
+def test_luckypool_404_means_the_pool_has_seen_no_share():
+    rows = collect_balances(
+        _settings(wallets={"ZANO": ZANO}, pools={"ZANO": "au.lproute.com:8866"}),
+        _fetch({"zano.luckypool.io/api/stats_address": (404, {"error": "Address not found"})}),
+    )
+    zano = next(row for row in rows if row["coin"] == "ZANO")
+    assert zano["pool_status"] == "unseen"
+    assert zano["pool_detail"] == "LuckyPool has not seen a share from this address."
 
 
 def test_saved_ergo_and_alephium_wallets_are_dropped(tmp_path):
