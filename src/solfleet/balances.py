@@ -1,6 +1,6 @@
 """Read wallet balances for the coins configured in the app.
 
-Ravencoin publishes an address balance. Monero does not: only the
+Ravencoin and Ethereum Classic publish an address balance. Monero does not: only the
 pool's unpaid amount can be shown, and it is labeled as unpaid, not as the wallet.
 """
 
@@ -18,7 +18,7 @@ from urllib.parse import quote
 import httpx
 
 from solfleet.config import iso, utcnow
-from solfleet.provisioning import COIN_NAMES, COINS, usable_pools, usable_wallets
+from solfleet.provisioning import COIN_NAMES, COINS, DEFAULT_POOLS, usable_pools, usable_wallets
 
 logger = logging.getLogger("solfleet.balances")
 
@@ -26,20 +26,48 @@ _B58 = "1-9A-HJ-NP-Za-km-z"
 ADDRESS_RE = {
     "XMR": re.compile(rf"^[48][{_B58}]{{94}}$|^4[{_B58}]{{105}}$"),
     "RVN": re.compile(rf"^R[{_B58}]{{25,40}}$"),
+    "ETC": re.compile(r"^0x[0-9a-fA-F]{40}$"),
 }
-POOL_SCALE = {"XMR": 10**12, "RVN": 10**8}
-UNITS = {"XMR": "XMR", "RVN": "RVN"}
+# 2Miners base units: RVN 10^8, ETC Shannon 10^9. C3Pool uses 10^12 atomic units.
+POOL_SCALE = {"XMR": 10**12, "RVN": 10**8, "ETC": 10**9}
+UNITS = {"XMR": "XMR", "RVN": "RVN", "ETC": "ETC"}
 # Default pool payouts. A miner can raise these on the pool's own settings page.
 PAYOUT_AT = {
     ("RVN", "2miners.com"): 10.0,
+    ("ETC", "2miners.com"): 0.1,
     ("XMR", "c3pool.com"): 0.005,
     ("XMR", "c3pool.org"): 0.005,
 }
+ETC_RPC = "https://etc.etcdesktop.com"
 
 
 def looks_like_address(coin: str, address: str) -> bool:
     pattern = ADDRESS_RE.get(coin)
     return bool(pattern and pattern.fullmatch(address))
+
+
+def http_post_json(url: str, payload: dict, timeout: float = 4.0) -> tuple[int, object]:
+    body = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "solfleet",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read(1_000_000)
+            return response.status, _decode(raw)
+    except urllib.error.HTTPError as exc:
+        try:
+            raw = exc.read(100_000)
+        except Exception:
+            raw = b""
+        return exc.code, _decode(raw)
 
 
 def http_get_json(url: str, timeout: float = 4.0) -> tuple[int, object]:
@@ -59,14 +87,14 @@ def http_get_json(url: str, timeout: float = 4.0) -> tuple[int, object]:
         return exc.code, _decode(raw)
 
 
-def collect_balances(settings, fetch=http_get_json) -> list[dict]:
+def collect_balances(settings, fetch=http_get_json, post=http_post_json) -> list[dict]:
     wallets = usable_wallets(getattr(settings, "wallets", {}) or {})
     pools = usable_pools(getattr(settings, "pools", {}) or {})
     rows = []
     for coin in COINS:
         address = wallets.get(coin, "")
-        pool = pools.get(coin, "")
-        rows.append(_one(coin, address, pool, fetch))
+        pool = pools.get(coin) or DEFAULT_POOLS.get(coin, "")
+        rows.append(_one(coin, address, pool, fetch, post))
     return rows
 
 
@@ -146,7 +174,7 @@ def _not_checked(_url: str):
     raise NotChecked()
 
 
-def _one(coin: str, address: str, pool: str, fetch) -> dict:
+def _one(coin: str, address: str, pool: str, fetch, post=http_post_json) -> dict:
     unit = UNITS[coin]
     row = {
         "coin": coin,
@@ -163,6 +191,7 @@ def _one(coin: str, address: str, pool: str, fetch) -> dict:
         "checked_at": None,
     }
     if not address:
+        row["pool_detail"] = "No wallet saved in the app."
         return row
     if not looks_like_address(coin, address):
         row["wallet_status"] = "invalid"
@@ -176,7 +205,7 @@ def _one(coin: str, address: str, pool: str, fetch) -> dict:
         row["wallet_status"] = "private"
         row["wallet_detail"] = "Monero does not publish a balance for an address."
     else:
-        _fill_chain(row, coin, address, fetch)
+        _fill_chain(row, coin, address, fetch, post)
     if pool:
         row["payout_at"] = payout_target(coin, pool)
         row["pool_page"] = pool_page(pool, address)
@@ -202,8 +231,11 @@ def payout_target(coin: str, pool: str) -> float | None:
     return None
 
 
-def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
+def _fill_chain(row: dict, coin: str, address: str, fetch, post=http_post_json) -> None:
     quoted = quote(address, safe="")
+    if coin == "ETC":
+        _fill_etc_chain(row, address, post)
+        return
     if coin != "RVN":
         row["wallet_status"] = "unavailable"
         row["wallet_detail"] = "This coin does not publish a chain balance."
@@ -237,6 +269,43 @@ def _fill_chain(row: dict, coin: str, address: str, fetch) -> None:
     row["wallet_status"] = "ok"
     row["wallet_amount"] = amount
     row["wallet_detail"] = "On the Ravencoin chain."
+
+
+def _fill_etc_chain(row: dict, address: str, post) -> None:
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "eth_getBalance",
+        "params": [address, "latest"],
+    }
+    try:
+        status, body = post(ETC_RPC, payload)
+    except NotChecked:
+        row["wallet_status"] = "pending"
+        row["wallet_detail"] = "Checking the explorer."
+        return
+    except Exception:
+        row["wallet_status"] = "unavailable"
+        row["wallet_detail"] = "The explorer did not answer."
+        return
+    if status != 200 or not isinstance(body, dict):
+        row["wallet_status"] = "unavailable"
+        row["wallet_detail"] = "The explorer did not return a balance."
+        return
+    raw = body.get("result")
+    if not isinstance(raw, str) or not raw.startswith("0x"):
+        row["wallet_status"] = "unavailable"
+        row["wallet_detail"] = "The explorer did not return a balance."
+        return
+    try:
+        wei = int(raw, 16)
+    except ValueError:
+        row["wallet_status"] = "unavailable"
+        row["wallet_detail"] = "The explorer did not return a balance."
+        return
+    row["wallet_status"] = "ok"
+    row["wallet_amount"] = wei / 10**18
+    row["wallet_detail"] = "On the Ethereum Classic chain."
 
 
 def _fill_pool(row: dict, coin: str, address: str, pool: str, fetch) -> None:

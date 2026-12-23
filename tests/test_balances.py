@@ -7,6 +7,7 @@ from solfleet.config import OrchestratorSettings
 
 XMR = "4" + "A" * 94
 RVN = "R" + "A" * 33
+ETC = "0x" + "a" * 40
 
 
 def _settings(**overrides):
@@ -44,7 +45,8 @@ def test_chain_and_pool_balances_omit_the_address():
         "rvn.2miners.com": (200, {"stats": {"balance": 80_000_000}}),
     })
     rows = {row["coin"]: row for row in collect_balances(_settings(), fetch)}
-    assert set(rows) == {"XMR", "RVN"}
+    assert set(rows) == {"XMR", "RVN", "ETC"}
+    assert rows["ETC"]["wallet_status"] == "unset"
     assert rows["RVN"]["wallet_amount"] == 12.5
     assert rows["RVN"]["wallet_detail"] == "On the Ravencoin chain."
     assert rows["RVN"]["pool_amount"] == 0.8
@@ -68,6 +70,7 @@ def test_a_placeholder_address_is_not_looked_up():
     by_coin = {row["coin"]: row for row in rows}
     assert by_coin["XMR"]["wallet_status"] == "invalid"
     assert by_coin["RVN"]["wallet_status"] == "unset"
+    assert by_coin["RVN"]["pool_detail"] == "No wallet saved in the app."
     assert fetch.calls == []
 
 
@@ -98,7 +101,7 @@ def test_home_assistant_states_do_not_carry_the_address():
 
     settings = _settings(ha_base_url="http://supervisor/core", ha_token="supervisor-token")
     publish_home_assistant(settings, rows, post=post)
-    assert len(posted) == 4
+    assert len(posted) == 6
     wallet = next(item for item in posted if item[0].endswith("sensor.solfleet_rvn_wallet"))
     unpaid = next(item for item in posted if item[0].endswith("sensor.solfleet_xmr_unpaid"))
     hidden = next(item for item in posted if item[0].endswith("sensor.solfleet_xmr_wallet"))
@@ -131,7 +134,7 @@ def test_overview_hides_the_address_after_a_refresh(tmp_path):
     assert rvn["wallet_amount"] == 3.25
     assert rvn["pool_amount"] == 1.0
     assert rvn["pool_page"] == "https://rvn.2miners.com/account/" + RVN
-    assert {row["coin"] for row in overview["balances"]} == {"XMR", "RVN"}
+    assert {row["coin"] for row in overview["balances"]} == {"XMR", "RVN", "ETC"}
 
 
 def test_2miners_404_means_the_pool_has_seen_no_share():
@@ -164,6 +167,27 @@ def test_the_previous_monero_pool_is_moved_to_c3pool(tmp_path):
     service = FleetService(settings)
     assert service.settings.pools["XMR"] == "mine.c3pool.com:13333"
     assert service.settings.pools["RVN"] == "rvn.2miners.com:6060"
+    assert service.settings.pools["ETC"] == "etc.2miners.com:1010"
+
+
+def test_etc_pool_balance_uses_shannon_units():
+    def post(url, payload):
+        assert url == "https://etc.etcdesktop.com"
+        assert payload["method"] == "eth_getBalance"
+        return 200, {"result": hex(2 * 10**18)}
+
+    rows = collect_balances(
+        _settings(wallets={"ETC": ETC}, pools={"ETC": "etc.2miners.com:1010"}),
+        _fetch({"etc.2miners.com": (200, {"stats": {"balance": 50_000_000}})}),
+        post=post,
+    )
+    etc = next(row for row in rows if row["coin"] == "ETC")
+    assert etc["wallet_amount"] == 2.0
+    assert etc["wallet_detail"] == "On the Ethereum Classic chain."
+    assert etc["pool_amount"] == 0.05
+    assert etc["payout_at"] == 0.1
+    assert etc["pool_page"] == "https://etc.2miners.com/account/" + ETC
+    assert ETC not in str({key: value for key, value in etc.items() if key != "pool_page"})
 
 
 def test_saved_ergo_and_alephium_wallets_are_dropped(tmp_path):

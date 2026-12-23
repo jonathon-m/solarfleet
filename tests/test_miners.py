@@ -65,6 +65,17 @@ def test_srbminer_asks_for_a_short_hashrate_report():
         devices=[0],
     )
     assert argv[argv.index("--hashrate-report-interval") + 1] == "10"
+    assert argv[argv.index("--algorithm") + 1] == "kawpow"
+    etchash = build_srbminer(
+        "/usr/local/bin/SRBMiner-MULTI",
+        pool="etc.2miners.com:1010",
+        wallet="0x" + "a" * 40,
+        worker="shed",
+        devices=[0],
+        algorithm="etchash",
+    )
+    assert etchash[etchash.index("--algorithm") + 1] == "etchash"
+    assert etchash[etchash.index("--pool") + 1] == "etc.2miners.com:1010"
     long_name = build_srbminer(
         "/usr/local/bin/SRBMiner-MULTI",
         pool="rvn.2miners.com:6060",

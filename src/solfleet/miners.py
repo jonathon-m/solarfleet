@@ -107,6 +107,9 @@ def build_xmrig(
     ]
 
 
+SRB_ALGORITHMS = {"kawpow", "etchash"}
+
+
 def build_srbminer(
     binary: str,
     *,
@@ -114,17 +117,20 @@ def build_srbminer(
     wallet: str,
     worker: str,
     devices: list[int],
+    algorithm: str = "kawpow",
 ) -> list[str]:
     _require(POOL_RE, pool, "Pool")
     _require(WALLET_RE, wallet, "Wallet")
     _require(WORKER_RE, worker, "Worker name")
+    if algorithm not in SRB_ALGORITHMS:
+        raise LaunchError(f"SRBMiner cannot run {algorithm}.")
     worker = worker[:RIG_ID_MAX]
     if not devices:
         raise LaunchError("SRBMiner needs at least one GPU index.")
     return [
         binary,
         "--algorithm",
-        "kawpow",
+        algorithm,
         "--pool",
         pool,
         "--wallet",
@@ -179,6 +185,7 @@ def argv_for(
             wallet=wallet,
             worker=worker,
             devices=choice.device_indices,
+            algorithm=choice.algorithm,
         )
     raise LaunchError(f"No launcher for miner {choice.miner}.")
 

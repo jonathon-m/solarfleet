@@ -143,7 +143,7 @@ def test_randomx_threads_follow_l3_cache():
     assert rounded.chosen[0].threads == 4
 
 
-def test_a_card_under_6gb_does_not_mine_ravencoin():
+def test_a_card_under_6gb_does_not_mine_a_gpu_coin():
     catalog = load_catalog()
     inventory = Inventory(
         cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
@@ -161,12 +161,31 @@ def test_a_card_under_6gb_does_not_mine_ravencoin():
     assert any("6144 MiB" in note for note in chosen.notes)
 
 
-def test_a_6gb_card_can_mine_ravencoin():
+def test_a_6gb_card_mines_ethereum_classic():
     catalog = load_catalog()
     inventory = Inventory(
         cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
         memory_mb=16000,
         gpus=[GpuInfo("nvidia", "NVIDIA GeForce GTX 1060 6GB", 0, 6144, "580", True)],
+    )
+    result = select_workloads(
+        inventory,
+        catalog,
+        installed_miners={"srbminer"},
+        allow_concurrent=False,
+        cpu_enabled=False,
+    )
+    assert result.chosen[0].coin == "ETC"
+    assert result.chosen[0].algorithm == "etchash"
+    assert result.chosen[0].device_indices == [0]
+
+
+def test_an_8gb_card_still_mines_ravencoin():
+    catalog = load_catalog()
+    inventory = Inventory(
+        cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
+        memory_mb=16000,
+        gpus=[GpuInfo("amd", "Radeon RX 6600", 0, 8176, "rocm", True)],
     )
     result = select_workloads(
         inventory,

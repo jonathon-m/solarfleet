@@ -8,16 +8,19 @@ import yaml
 
 from solfleet.miners import POOL_RE, WALLET_RE
 
-COINS = ("XMR", "RVN")
-COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin"}
+COINS = ("XMR", "RVN", "ETC")
+COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "ETC": "Ethereum Classic"}
 DEFAULT_POOLS = {
     "XMR": "mine.c3pool.com:13333",
     "RVN": "rvn.2miners.com:6060",
+    "ETC": "etc.2miners.com:1010",
 }
 # The previous default. A saved copy of this exact pool is moved to the new default.
 PREVIOUS_XMR_POOL = "pool.supportxmr.com:3333"
-# Dated 2026-12-20. A card mines a coin only when its reported memory meets the floor.
-GPU_COIN_MEMORY_MB = {"RVN": 6144}
+# Dated 2026-12-24. A card mines a coin only when its reported memory meets the floor.
+# KawPow epoch 624 needs 6016 MB, and a card reporting 6144 MiB could not allocate it.
+# Ravencoin therefore starts at 8000 MiB. Ethereum Classic's DAG is about 4488 MB and fits 6144 MiB.
+GPU_COIN_MEMORY_MB = {"ETC": 6144, "RVN": 8000}
 APPLIED_KEYS = (
     "reserve_cores",
     "cpu_temp_c",
@@ -94,9 +97,12 @@ def coins_for_devices(devices: dict, *, cpu_enabled: bool, gpu_enabled: bool) ->
             for gpu in devices.get("gpus") or []
             if gpu.get("runtime_ok") and isinstance(gpu.get("memory_mb"), int)
         ]
-        for coin, minimum in GPU_COIN_MEMORY_MB.items():
-            if any(memory >= minimum for memory in ready):
-                coins.append(coin)
+        etc_floor = GPU_COIN_MEMORY_MB["ETC"]
+        rvn_floor = GPU_COIN_MEMORY_MB["RVN"]
+        if any(memory >= rvn_floor for memory in ready):
+            coins.append("RVN")
+        if any(etc_floor <= memory < rvn_floor for memory in ready):
+            coins.append("ETC")
     return coins
 
 
@@ -244,7 +250,11 @@ def restore_profile(settings, profile: dict) -> None:
     settings.wallets = usable_wallets(profile.get("wallets"))
     pools = usable_pools(profile.get("pools"))
     if pools:
-        settings.pools = replace_previous_xmr_pool(pools)
+        merged = usable_pools(settings.pools)
+        merged.update(pools)
+        for coin, pool in DEFAULT_POOLS.items():
+            merged.setdefault(coin, pool)
+        settings.pools = replace_previous_xmr_pool(merged)
     update_profile(settings, {key: value for key, value in profile.items() if key not in {"wallets", "pools"}})
 
 
