@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+reboot_bin="${SOLFLEET_REBOOT_BIN:-/sbin/reboot}"
+exec "$reboot_bin"

@@ -424,6 +424,18 @@ def create_app(
         fleet.tick()
         return fleet.overview()
 
+    @app.post("/api/machines/{machine_id}/reboot")
+    async def reboot(machine_id: str, request: Request):
+        _require_dashboard(request, settings)
+        try:
+            fleet.request_reboot(machine_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Unknown machine.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        fleet.tick()
+        return fleet.overview()
+
     @app.post("/api/machines/{machine_id}/shutdown")
     async def shutdown(machine_id: str, request: Request):
         _require_dashboard(request, settings)

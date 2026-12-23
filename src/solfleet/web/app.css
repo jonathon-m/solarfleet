@@ -346,7 +346,18 @@ h2 {
 .loads small { color: var(--faint); }
 
 .meta { display: flex; flex-wrap: wrap; gap: 0.7rem 1rem; color: var(--muted); font-size: 0.85rem; }
-.actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.8rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; margin-top: 0.8rem; }
+.action-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.22rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.16);
+}
+.action-group button { border-radius: 8px; min-width: 5.4rem; }
+.action-group.remove-only { border-color: transparent; background: transparent; padding: 0; }
 .notes { margin-top: 0.6rem; color: var(--faint); font-size: 0.82rem; }
 .notes summary { cursor: pointer; }
 

@@ -20,7 +20,9 @@ SCRIPTS = {
     "solfleet-client-update": 0o755,
     "solfleet-wol": 0o755,
     "solfleet-shutdown": 0o755,
+    "solfleet-reboot": 0o755,
     "solfleet-tune-randomx": 0o755,
+    "solfleet-randomx-recover": 0o755,
 }
 UNITS = (
     "solfleet-miner.service",

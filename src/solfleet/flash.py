@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.45"',
+                'version = "0.2.46"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -505,6 +505,8 @@ def build_plan(
         ("solfleet-wol", 0o755),
         ("solfleet-wol-shutdown", 0o755),
         ("solfleet-shutdown", 0o755),
+        ("solfleet-reboot", 0o755),
+        ("solfleet-randomx-recover", 0o755),
         ("sudoers", 0o440),
         ("solfleet-miner.service", 0o644),
         ("solfleet-miners.service", 0o644),
@@ -625,7 +627,7 @@ Edit `payload/secrets.yaml` before you provision, or edit `/etc/solfleet/secrets
 - Leave wallets out of this file. When the PC checks in, the Home Assistant app sends the wallets and pools that match its CPU and GPUs, plus the shared temperature and core settings.
 - The file is installed mode 0600 and owned by the `ssmf` service user. Do not commit it.
 
-The controller runs as `ssmf`, not as root. The only root command it may run is `/usr/local/sbin/solfleet-shutdown`, and only when remote shutdown is enabled in `machine.yaml`.
+The controller runs as `ssmf`, not as root. It may run `/usr/local/sbin/solfleet-shutdown`, `/usr/local/sbin/solfleet-reboot`, and `/usr/local/sbin/solfleet-randomx-recover` as root. Shutdown and reboot run only when remote shutdown is enabled in `machine.yaml`.
 
 ## 5. Miners
 

@@ -25,6 +25,7 @@ from solfleet.miners import MinerSupervisor, argv_for, waiting_detail
 from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.provisioning import apply_client_setup
+from solfleet.randomx_pages import pages_failed
 from solfleet.safety import ThermalLimits, thermal_decision
 from solfleet.selection import select_workloads
 
@@ -159,6 +160,8 @@ class Controller:
         self.cpu_blocked = False
         self.gpu_blocked = False
         self._shutdown_sent = False
+        self._reboot_sent = False
+        self._pages_recovery_started = False
         self._update_started = False
         if self.inventory is None and self.inventory_error is None:
             self._load_inventory()
@@ -239,6 +242,16 @@ class Controller:
                 logger.info(note)
             if isinstance(payload, dict):
                 self._maybe_update(payload)
+                if payload.get("reboot_requested") is True and self.settings.allow_remote_shutdown:
+                    self.supervisor.stop_all()
+                    if not self.supervisor.any_running():
+                        self._reboot()
+                    self.state = "idle"
+                    self.last_error = "Rebooting."
+                    self.transport.report(self.status())
+                    return "reboot"
+                if payload.get("reboot_requested") is True:
+                    self.last_error = "Reboot was requested. This controller is not configured to reboot."
 
         if self.inventory is None:
             self.supervisor.stop_all()
@@ -278,6 +291,8 @@ class Controller:
             self.state = "idle"
         elif action == "start" and not (thermal.block_cpu and thermal.block_gpu):
             launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
+            if self._recover_1gb_pages():
+                launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
             self.last_error = launch_error or self._unreported_reason()
             self.state = "mining" if self.supervisor.any_running() else "idle"
             if thermal.messages and not self.supervisor.any_running():
@@ -297,6 +312,12 @@ class Controller:
             self.last_error = self.inventory_error
         if self._update_started:
             self.last_error = "Updating the controller."
+        if (
+            isinstance(payload, dict)
+            and payload.get("reboot_requested") is True
+            and not self.settings.allow_remote_shutdown
+        ):
+            self.last_error = "Reboot was requested. This controller is not configured to reboot."
         self.transport.report(self.status())
         return action
 
@@ -330,6 +351,32 @@ class Controller:
                 name = miner.choice.coin_name
                 waiting.append(f"{name} has not reported a rate. {detail}")
         return " ".join(waiting) or None
+
+    def _recover_1gb_pages(self) -> bool:
+        if self.settings.simulate or self.settings.fixture or self._pages_recovery_started:
+            return False
+        logs = self.supervisor.logs() if hasattr(self.supervisor, "logs") else []
+        lines = [line for row in logs for line in row.get("lines") or []]
+        if not pages_failed(lines):
+            return False
+        self._pages_recovery_started = True
+        logger.info("RandomX 1 GB pages failed. Trying one recovery reboot.")
+        self.supervisor.stop_all()
+        try:
+            subprocess.run(
+                ["sudo", "-n", "/usr/local/sbin/solfleet-randomx-recover"],
+                check=False,
+            )
+        except OSError as exc:
+            logger.warning("RandomX page recovery did not start: %s", exc)
+        return True
+
+    def _reboot(self) -> None:
+        if self._reboot_sent:
+            return
+        logger.info("rebooting because the dashboard asked")
+        subprocess.Popen(["sudo", "-n", "/usr/local/sbin/solfleet-reboot"])
+        self._reboot_sent = True
 
     def _shutdown(self) -> None:
         if self._shutdown_sent:

@@ -77,6 +77,8 @@ class Machine:
     link: str | None = None
     update_requested: bool = False
     update_requested_at: float | None = None
+    reboot_requested: bool = False
+    reboot_requested_at: float | None = None
 
 
 class FleetService:
@@ -233,8 +235,20 @@ class FleetService:
         machine = self._require(machine_id)
         machine.override = "deny"
         machine.shutdown_forced = True
+        machine.reboot_requested = False
         self._save()
         self.log(f"Shutdown requested for {machine.name}. Mining permission is held off.")
+
+    def request_reboot(self, machine_id: str) -> None:
+        machine = self._require(machine_id)
+        if machine.origin == "demo":
+            raise ValueError("A projected machine cannot reboot.")
+        if not self._online(machine):
+            raise ValueError("This PC is offline, so it cannot reboot.")
+        machine.reboot_requested = True
+        machine.reboot_requested_at = time.monotonic()
+        self._save()
+        self.log(f"Reboot requested for {machine.name}.")
 
     def request_update(self, machine_id: str) -> None:
         machine = self._require(machine_id)
@@ -266,6 +280,7 @@ class FleetService:
             self._save()
         if not self._online(machine):
             machine.shutdown_forced = False
+            machine.reboot_requested = False
             if machine.override != "follow":
                 machine.override = "follow"
                 self._save()
@@ -442,6 +457,7 @@ class FleetService:
             "permission_allowed": evaluation.allowed,
             "permission_reason": evaluation.reason,
             "shutdown_requested": evaluation.shutdown,
+            "reboot_requested": bool(machine.reboot_requested),
             "override": machine.override,
             "mac": machine.mac,
             "link": machine.link,
@@ -522,6 +538,7 @@ class FleetService:
             "lease_expires_at": lease,
             "power_limit_watts": limit,
             "shutdown_requested": bool(evaluation.shutdown) and not evaluation.allowed,
+            "reboot_requested": bool(machine is not None and machine.reboot_requested),
             "wake_after_seconds": int(self.settings.wake_after_seconds),
             "issued_at": iso(now),
             "controller_version": __version__,
@@ -588,6 +605,15 @@ class FleetService:
         for machine in self.machines.values():
             if machine.shutdown_forced and not self._online(machine):
                 machine.shutdown_forced = False
+            if machine.reboot_requested and not self._online(machine):
+                machine.reboot_requested = False
+            elif (
+                machine.reboot_requested
+                and machine.reboot_requested_at is not None
+                and time.monotonic() - machine.reboot_requested_at > 90
+            ):
+                machine.reboot_requested = False
+                self.log(f"{machine.name} did not reboot. The request was cleared.", "error")
 
     def _update_shutdown_timers(self, now_m: float) -> None:
         for machine in self.machines.values():

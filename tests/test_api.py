@@ -319,6 +319,25 @@ def test_wired_check_in_replaces_a_wifi_wake_address(tmp_path):
     assert any("aa:bb:cc:dd:ee:ff" in event["message"] for event in service.events)
 
 
+def test_operator_reboot_is_cleared_when_the_pc_returns(tmp_path):
+    app, service = _app(tmp_path)
+    service.register("rig-a", name="A", nominal_watts=100, origin="client")
+    service.machines["rig-a"].last_seen = utcnow()
+    service.set_mining_allowed(True)
+    with TestClient(app) as client:
+        refused = client.post("/api/machines/rig-missing/reboot", headers={"Authorization": "Bearer fleet-token-unique"})
+        assert refused.status_code == 404
+        saved = client.post("/api/machines/rig-a/reboot", headers={"Authorization": "Bearer fleet-token-unique"})
+        assert saved.status_code == 200
+    document = service.permission_document("rig-a")
+    assert document["reboot_requested"] is True
+    assert document["allowed"] is True
+    service.machines["rig-a"].last_seen = utcnow() - timedelta(seconds=60)
+    service.tick()
+    service.ingest_status("rig-a", {"machine_id": "rig-a", "name": "A", "state": "idle"})
+    assert service.permission_document("rig-a")["reboot_requested"] is False
+
+
 def test_operator_shutdown_sets_the_flag(tmp_path):
     _app_tuple = _app(tmp_path)
     service = _app_tuple[1]

@@ -177,6 +177,49 @@ def test_shutdown_asks_the_pc_to_wake_on_the_schedule(monkeypatch):
     assert started == [["sudo", "-n", "/usr/local/sbin/solfleet-shutdown", "600"]]
 
 
+def test_reboot_request_restarts_the_pc(monkeypatch):
+    now = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
+    started = []
+
+    def fake_popen(command, *args, **kwargs):
+        started.append(command)
+        return None
+
+    monkeypatch.setattr("solfleet.client.subprocess.Popen", fake_popen)
+    settings = _settings()
+    settings.allow_remote_shutdown = True
+    payload = _allow(now)
+    payload["reboot_requested"] = True
+    transport = Transport(payload)
+    supervisor = Supervisor()
+    supervisor.running = True
+    controller = Controller(
+        settings,
+        transport=transport,
+        inventory=shed(),
+        supervisor=supervisor,
+        clock=lambda: now,
+    )
+    assert controller.step() == "reboot"
+    assert supervisor.running is False
+    assert started == [["sudo", "-n", "/usr/local/sbin/solfleet-reboot"]]
+
+
+def test_reboot_request_is_ignored_when_remote_power_is_disabled():
+    now = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
+    payload = _allow(now)
+    payload["reboot_requested"] = True
+    controller = Controller(
+        _settings(),
+        transport=Transport(payload),
+        inventory=shed(),
+        supervisor=Supervisor(),
+        clock=lambda: now,
+    )
+    assert controller.step() == "start"
+    assert "not configured to reboot" in (controller.last_error or "")
+
+
 def test_client_does_not_power_off_when_shutdown_is_disabled():
     now = datetime(2026, 12, 17, 9, 0, tzinfo=timezone.utc)
     transport = Transport(

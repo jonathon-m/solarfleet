@@ -45,6 +45,8 @@ fi
 
 install -m 0755 "${ROOT}/solfleet-wol" /usr/local/sbin/solfleet-wol
 install -m 0755 "${ROOT}/solfleet-shutdown" /usr/local/sbin/solfleet-shutdown
+install -m 0755 "${ROOT}/solfleet-reboot" /usr/local/sbin/solfleet-reboot
+install -m 0755 "${ROOT}/solfleet-randomx-recover" /usr/local/sbin/solfleet-randomx-recover
 install -m 0755 "${ROOT}/solfleet-install-miners" /usr/local/sbin/solfleet-install-miners
 install -m 0755 "${ROOT}/solfleet-install-runtime" /usr/local/sbin/solfleet-install-runtime
 install -m 0755 "${ROOT}/solfleet-client-update" /usr/local/sbin/solfleet-client-update

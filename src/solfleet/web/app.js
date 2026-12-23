@@ -304,10 +304,7 @@ function renderMachine(machine, openLogs) {
   const title = document.createElement("div");
   const name = document.createElement("h3");
   name.textContent = machine.name;
-  const id = document.createElement("p");
-  id.className = "hardware";
-  id.textContent = machine.machine_id;
-  title.append(name, id);
+  title.append(name);
   const presence = document.createElement("p");
   presence.className = "presence";
   const lamp = document.createElement("span");
@@ -318,6 +315,7 @@ function renderMachine(machine, openLogs) {
   if (machine.simulated) badges.push("simulated");
   if (machine.link === "wifi") badges.push("wifi");
   if (machine.shutdown_requested) badges.push("shutdown");
+  if (machine.reboot_requested) badges.push("reboot");
   const installLines = installMessages(machine.installs);
   if (installLines.some((line) => line.running)) badges.push("installing");
   label.textContent = badges.join(" · ");
@@ -360,12 +358,6 @@ function renderMachine(machine, openLogs) {
   ].filter(Boolean).join("  ·  ");
 
   card.append(hardware, summary);
-  if (machine.setup && machine.setup.summary) {
-    const setup = document.createElement("p");
-    setup.className = "hardware";
-    setup.textContent = machine.setup.summary;
-    card.append(setup);
-  }
   if (machine.presence !== "mining" && ready.length) {
     const would = document.createElement("p");
     would.className = "hardware";
@@ -419,20 +411,6 @@ function renderMachine(machine, openLogs) {
     error.textContent = machine.error;
     card.append(error);
   }
-  if (machine.selection_notes && machine.selection_notes.length) {
-    const details = document.createElement("details");
-    details.className = "notes";
-    const summaryNode = document.createElement("summary");
-    summaryNode.textContent = "Why this workload";
-    details.append(summaryNode);
-    for (const note of machine.selection_notes.slice(0, 8)) {
-      const line = document.createElement("p");
-      line.textContent = note;
-      details.append(line);
-    }
-    card.append(details);
-  }
-
   const mode = document.createElement("p");
   mode.className = "hardware";
   mode.textContent = machine.override === "allow"
@@ -445,65 +423,97 @@ function renderMachine(machine, openLogs) {
   const online = machine.presence !== "offline";
   const actions = document.createElement("div");
   actions.className = "actions";
-  for (const [action, text] of [
-    ["follow", "Follow sensor"],
-    ["allow", "Force on"],
-    ["deny", "Hold"],
-    ["wake", "Wake"],
-    ["shutdown", "Shut down"],
-    ["update", "Update"],
-    ["remove", "Remove"],
-  ]) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.action = action;
-    button.dataset.id = machine.machine_id;
-    button.textContent = text;
-    if (action === "follow" || action === "allow" || action === "deny") {
-      const current = action === "deny" ? "deny" : action;
-      const pressed = machine.override === current;
-      button.setAttribute("aria-pressed", String(pressed));
-      button.disabled = pressed;
-      button.title = pressed ? "Already set." : "";
-    }
-    if (action === "wake") {
-      if (!machine.mac) {
-        button.disabled = true;
-        button.title = "No MAC address, so this machine cannot be woken.";
-      } else if (online) {
-        button.disabled = true;
-        button.title = "Already online.";
-      } else {
-        button.title = "Send Wake-on-LAN packets for up to 3 minutes.";
+  const groups = [
+    ["mode", "Mining mode", [
+      ["follow", "Follow sensor"],
+      ["allow", "Force on"],
+      ["deny", "Hold"],
+    ]],
+    ["power", "Power", [
+      ["wake", "Wake"],
+      ["reboot", "Reboot"],
+      ["shutdown", "Shut down"],
+    ]],
+    ["manage", "Machine", [
+      ["update", "Update"],
+      ["remove", "Remove"],
+    ]],
+  ];
+  for (const [kind, label, buttons] of groups) {
+    const group = document.createElement("div");
+    group.className = "action-group " + kind;
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", label);
+    for (const [action, text] of buttons) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.action = action;
+      button.dataset.id = machine.machine_id;
+      button.textContent = text;
+      if (action === "follow" || action === "allow" || action === "deny") {
+        const current = action === "deny" ? "deny" : action;
+        const pressed = machine.override === current;
+        button.setAttribute("aria-pressed", String(pressed));
+        button.disabled = pressed;
+        button.title = pressed ? "Already set." : "";
       }
-    }
-    if (action === "shutdown") {
-      if (!online) {
-        button.disabled = true;
-        button.title = "Already off.";
-      } else if (machine.shutdown_requested) {
-        button.disabled = true;
-        button.title = "Shutdown already requested.";
-      } else {
-        button.title = "Hold this machine and power it off.";
+      if (action === "wake") {
+        if (!machine.mac) {
+          button.disabled = true;
+          button.title = "No MAC address, so this machine cannot be woken.";
+        } else if (online) {
+          button.disabled = true;
+          button.title = "Already online.";
+        } else {
+          button.title = "Send Wake-on-LAN packets for up to 3 minutes.";
+        }
       }
-    }
-    if (action === "update") {
-      if (!machine.update_available) {
-        button.hidden = true;
-      } else if (machine.update_requested) {
-        button.disabled = true;
-        button.setAttribute("aria-pressed", "true");
-        button.title = "Updating the controller.";
-      } else {
-        button.title = "Install the current controller without restarting this PC.";
+      if (action === "reboot") {
+        if (machine.projected) {
+          button.disabled = true;
+          button.title = "A projected machine cannot reboot.";
+        } else if (!online) {
+          button.disabled = true;
+          button.title = "Already off.";
+        } else if (machine.reboot_requested) {
+          button.disabled = true;
+          button.title = "Reboot already requested.";
+        } else {
+          button.title = "Restart this PC. Mining resumes after it checks in.";
+        }
       }
+      if (action === "shutdown") {
+        if (!online) {
+          button.disabled = true;
+          button.title = "Already off.";
+        } else if (machine.shutdown_requested) {
+          button.disabled = true;
+          button.title = "Shutdown already requested.";
+        } else {
+          button.title = "Hold this machine and power it off.";
+        }
+      }
+      if (action === "update") {
+        if (!machine.update_available) {
+          button.hidden = true;
+        } else if (machine.update_requested) {
+          button.disabled = true;
+          button.setAttribute("aria-pressed", "true");
+          button.title = "Updating the controller.";
+        } else {
+          button.title = "Install the current controller without restarting this PC.";
+        }
+      }
+      if (action === "remove") {
+        button.className = "danger";
+        button.title = "Remove this machine from the list.";
+      }
+      group.append(button);
     }
-    if (action === "remove") {
-      button.className = "danger";
-      button.title = "Remove this machine from the list.";
+    if (kind === "manage" && !machine.update_available) {
+      group.classList.add("remove-only");
     }
-    actions.append(button);
+    actions.append(group);
   }
   card.append(actions);
   return card;
@@ -740,6 +750,11 @@ $("machines").addEventListener("click", async (event) => {
       if (!window.confirm("Remove " + name + " from the fleet?")) return;
       await api("api/machines/" + id + "/remove", {});
     } else if (action === "wake") await api("api/machines/" + id + "/wake", {});
+    else if (action === "reboot") {
+      const name = button.closest(".bay")?.querySelector("h3")?.textContent || id;
+      if (!window.confirm("Reboot " + name + "?")) return;
+      await api("api/machines/" + id + "/reboot", {});
+    }
     else if (action === "shutdown") await api("api/machines/" + id + "/shutdown", {});
     else if (action === "update") await api("api/machines/" + id + "/update", {});
     else await api("api/machines/" + id + "/override", { mode: action });

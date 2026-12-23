@@ -1,0 +1,4 @@
+#!/bin/bash
+# Try once to reserve RandomX 1 GB pages, then reboot. A second failure does not reboot.
+set -euo pipefail
+exec /opt/solfleet/venv/bin/python -m solfleet.randomx_pages "$@"
