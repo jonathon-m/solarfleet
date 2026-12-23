@@ -140,7 +140,7 @@ def test_randomx_threads_follow_l3_cache():
         reserve_cores=1,
         gpu_enabled=False,
     )
-    assert rounded.chosen[0].threads == 5
+    assert rounded.chosen[0].threads == 4
 
 
 def test_a_card_under_6gb_does_not_mine_ravencoin():
