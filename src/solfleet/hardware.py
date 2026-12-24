@@ -364,19 +364,23 @@ def read_amd_memory_mb(root: Path | None = None) -> list[int]:
     return found
 
 
-def read_cpu_temperature() -> float | None:
-    root = Path("/sys/class/thermal")
-    if not root.exists():
+def read_cpu_temperature(root: Path | None = None) -> float | None:
+    thermal = root or Path("/sys/class/thermal")
+    try:
+        if not thermal.exists():
+            return None
+        zones = list(thermal.glob("thermal_zone*"))
+    except OSError:
         return None
     readings: list[float] = []
-    for zone in root.glob("thermal_zone*"):
+    for zone in zones:
         temp_file = zone / "temp"
-        if not temp_file.exists():
-            continue
-        raw = temp_file.read_text(encoding="utf-8", errors="replace").strip()
         try:
+            if not temp_file.exists():
+                continue
+            raw = temp_file.read_text(encoding="utf-8", errors="replace").strip()
             value = float(raw)
-        except ValueError:
+        except (OSError, ValueError):
             continue
         if value > 1000:
             value = value / 1000.0

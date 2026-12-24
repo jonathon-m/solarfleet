@@ -189,7 +189,11 @@ class Controller:
             cpu = 58.0
             gpus = [67.0 for gpu in (self.inventory.gpus if self.inventory else [])]
             return cpu, gpus
-        return read_cpu_temperature(), read_gpu_temperatures()
+        try:
+            return read_cpu_temperature(), read_gpu_temperatures()
+        except OSError:
+            logger.warning("could not read temperatures")
+            return None, []
 
     def _argv(self, choice):
         binary = miner_binary(self.settings, choice.miner)

@@ -1,4 +1,13 @@
-from solfleet.hardware import inventory_from_outputs, parse_l3_kb, parse_lscpu, parse_lspci, parse_nvidia_smi
+from pathlib import Path
+
+from solfleet.hardware import (
+    inventory_from_outputs,
+    parse_l3_kb,
+    parse_lscpu,
+    parse_lspci,
+    parse_nvidia_smi,
+    read_cpu_temperature,
+)
 
 
 LSCPU = """
@@ -64,3 +73,34 @@ def test_nvidia_smi_parser():
     assert gpus[0].index == 0
     assert gpus[0].memory_mb == 12282
     assert gpus[0].runtime_ok is True
+
+
+def test_cpu_temperature_skips_a_zone_that_cannot_be_read(tmp_path, monkeypatch):
+    good = tmp_path / "thermal_zone0"
+    good.mkdir()
+    (good / "temp").write_text("54000\n", encoding="utf-8")
+    bad = tmp_path / "thermal_zone1"
+    bad.mkdir()
+    blocked = bad / "temp"
+    blocked.write_text("41000\n", encoding="utf-8")
+    original = Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if self == blocked:
+            raise OSError(61, "No data available")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert read_cpu_temperature(tmp_path) == 54.0
+
+
+def test_cpu_temperature_returns_none_when_every_zone_fails(tmp_path, monkeypatch):
+    zone = tmp_path / "thermal_zone0"
+    zone.mkdir()
+    (zone / "temp").write_text("54000\n", encoding="utf-8")
+
+    def read_text(self, *args, **kwargs):
+        raise OSError(61, "No data available")
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert read_cpu_temperature(tmp_path) is None
