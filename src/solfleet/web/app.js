@@ -7,7 +7,7 @@ let thresholdsReady = false;
 let setupReady = false;
 let lastNotice = "";
 const earnSamples = [];
-const EARN_WINDOW_MS = 60000;
+const EARN_SAMPLES = 10;
 const RUN_HOURS = 8;
 
 function token() {
@@ -132,13 +132,16 @@ function renderEarn(machines, catalog) {
       totals.set(item.coin, (totals.get(item.coin) || 0) + hashes);
     }
   }
-  const now = Date.now();
-  earnSamples.push({ t: now, totals });
-  while (earnSamples.length && now - earnSamples[0].t > EARN_WINDOW_MS) earnSamples.shift();
+  if (!totals.size) {
+    earnSamples.length = 0;
+  } else {
+    earnSamples.push(totals);
+    while (earnSamples.length > EARN_SAMPLES) earnSamples.shift();
+  }
 
   const coins = new Set();
   for (const sample of earnSamples) {
-    for (const coin of sample.totals.keys()) coins.add(coin);
+    for (const coin of sample.keys()) coins.add(coin);
   }
 
   let usd = 0;
@@ -148,7 +151,7 @@ function renderEarn(machines, catalog) {
     const unitHashes = reward ? catalogHashes(reward.hashrate_unit) : null;
     if (!reward || !unitHashes || !earnSamples.length) continue;
     let sum = 0;
-    for (const sample of earnSamples) sum += sample.totals.get(coin) || 0;
+    for (const sample of earnSamples) sum += sample.get(coin) || 0;
     const average = sum / earnSamples.length;
     if (average <= 0) continue;
     usd += (average / unitHashes) * Number(reward.usd_per_unit_per_day) * (RUN_HOURS / 24);
@@ -156,7 +159,7 @@ function renderEarn(machines, catalog) {
   }
   $("earn").textContent = priced ? "$" + usd.toFixed(2) + "/day" : "—";
   $("earn-note").textContent = priced
-    ? "8 hours a day, from the rolling hashrate"
+    ? "8 hours a day, from the last 10 reported hashrates"
     : "A dollar estimate appears after a miner reports a rate.";
 }
 
