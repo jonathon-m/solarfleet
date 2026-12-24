@@ -51,6 +51,7 @@ install -m 0755 "${ROOT}/solfleet-install-miners" /usr/local/sbin/solfleet-insta
 install -m 0755 "${ROOT}/solfleet-install-runtime" /usr/local/sbin/solfleet-install-runtime
 install -m 0755 "${ROOT}/solfleet-client-update" /usr/local/sbin/solfleet-client-update
 install -m 0755 "${ROOT}/solfleet-tune-randomx" /usr/local/sbin/solfleet-tune-randomx
+install -m 0755 "${ROOT}/solfleet-ignore-lid" /usr/local/sbin/solfleet-ignore-lid
 install -m 0440 "${ROOT}/sudoers" /etc/sudoers.d/solfleet
 install -m 0644 "${ROOT}/solfleet-miner.service" /etc/systemd/system/solfleet-miner.service
 install -m 0644 "${ROOT}/solfleet-miners.service" /etc/systemd/system/solfleet-miners.service
@@ -72,6 +73,7 @@ systemctl enable solfleet-miners.service
 systemctl enable solfleet-miner.service
 /usr/local/sbin/solfleet-install-miners || true
 /usr/local/sbin/solfleet-tune-randomx || true
+/usr/local/sbin/solfleet-ignore-lid || true
 systemctl restart solfleet-miner.service
 /usr/local/sbin/solfleet-install-runtime || true
 

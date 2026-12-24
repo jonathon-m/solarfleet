@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.51"',
+                'version = "0.2.52"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -511,6 +511,7 @@ def build_plan(
         ("solfleet-install-runtime", 0o755),
         ("solfleet-client-update", 0o755),
         ("solfleet-tune-randomx", 0o755),
+        ("solfleet-ignore-lid", 0o755),
         ("solfleet-runtime.service", 0o644),
         ("solfleet-update.service", 0o644),
         ("solfleet-wol.service", 0o644),

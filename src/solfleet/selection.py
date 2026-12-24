@@ -228,8 +228,12 @@ def _estimate(
         else:
             used = max(1, cores)
         # RandomX needs about 2 MB of L3 cache per mining thread.
+        # A CPU with two or more cores still runs two threads when L3 is only about 3 MB.
         if inventory.cpu.l3_kb:
-            used = min(used, max(1, inventory.cpu.l3_kb // 2048))
+            cache_threads = max(1, inventory.cpu.l3_kb // 2048)
+            if cores >= 2:
+                cache_threads = max(2, cache_threads)
+            used = min(used, cache_threads)
         row, defaulted = _lookup_row(catalog.cpu_randomx_hs_per_core, inventory.cpu.model, "default")
         per_core = float(row["hs"])
         hashrate = per_core * used

@@ -141,6 +141,20 @@ def test_randomx_threads_follow_l3_cache():
     )
     assert rounded.chosen[0].threads == 4
 
+    laptop = Inventory(
+        cpu=CpuInfo("Intel(R) Core(TM) i5-6300U CPU @ 2.40GHz", 2, 4, l3_kb=3072),
+        memory_mb=16000,
+        gpus=[],
+    )
+    dual = select_workloads(
+        laptop,
+        catalog,
+        installed_miners={"xmrig"},
+        reserve_cores=1,
+        gpu_enabled=False,
+    )
+    assert dual.chosen[0].threads == 2
+
 
 def test_a_card_under_6gb_does_not_mine_a_gpu_coin():
     catalog = load_catalog()

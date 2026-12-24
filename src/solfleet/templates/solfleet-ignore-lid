@@ -1,0 +1,4 @@
+#!/bin/bash
+# On a laptop, ignore the lid switch so closing the lid does not suspend the PC.
+set -euo pipefail
+exec /opt/solfleet/venv/bin/python -m solfleet.lid "$@"

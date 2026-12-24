@@ -23,6 +23,7 @@ SCRIPTS = {
     "solfleet-reboot": 0o755,
     "solfleet-tune-randomx": 0o755,
     "solfleet-randomx-recover": 0o755,
+    "solfleet-ignore-lid": 0o755,
 }
 UNITS = (
     "solfleet-miner.service",
@@ -208,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
         pass
     subprocess.run(["/usr/local/sbin/solfleet-install-miners"], check=False)
     subprocess.run(["/usr/local/sbin/solfleet-tune-randomx"], check=False)
+    subprocess.run(["/usr/local/sbin/solfleet-ignore-lid"], check=False)
     subprocess.run(["systemctl", "restart", "solfleet-miner.service"], check=False)
     try:
         ensure_login_password()
