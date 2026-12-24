@@ -69,10 +69,11 @@
 
     <details class="panel thresholds">
       <summary>Flash a PC</summary>
-      <p class="fine">Name the PC. The install addresses appear as soon as the name is valid. Ubuntu Desktop uses the first address. Ubuntu Server uses the GRUB line. The console login is solfleet, and the password is solfleet. Download the archive only if you want the SSH key. The installer erases the target disk.</p>
+      <p class="fine">Name the PC and publish. Publish writes the installer files, and publishing the same name again replaces those files. Ubuntu Desktop uses the first address. Ubuntu Server uses the GRUB line. The console login is solfleet, and the password is solfleet. Download the archive only if you want the SSH key. The installer erases the target disk.</p>
       <form id="flash-plan">
         <label>Machine id <input name="machine_id" required pattern="[a-z0-9][a-z0-9\-]{0,40}" placeholder="rig-study" autocomplete="off"></label>
-        <button type="submit">Download SSH key</button>
+        <button type="submit">Publish</button>
+        <button type="button" id="flash-download">Download SSH key</button>
       </form>
       <p class="fine" id="flash-note"></p>
       <code id="flash-desktop" hidden></code>
@@ -118,6 +119,6 @@
 
   </main>
 
-  <script src="static/app.js?v=36"></script>
+  <script src="static/app.js?v=37"></script>
 </body>
 </html>

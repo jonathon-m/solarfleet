@@ -837,8 +837,8 @@ const flashForm = $("flash-plan");
 const machineIdPattern = /^[a-z0-9][a-z0-9-]{0,40}$/;
 let orchestratorUrl = "";
 let preparedId = "";
-let prepareTimer = 0;
 let prepareSeq = 0;
+let publishingId = "";
 
 function flashAddresses(machineId) {
   const base = orchestratorUrl.replace(/\/$/, "");
@@ -852,10 +852,13 @@ function showFlashAddresses() {
   const machineId = flashForm.machine_id.value.trim();
   const kernel = $("flash-kernel");
   const desktop = $("flash-desktop");
-  if (!machineIdPattern.test(machineId) || !orchestratorUrl) {
+  if (preparedId !== machineId || !machineIdPattern.test(machineId) || !orchestratorUrl) {
     desktop.hidden = true;
     kernel.hidden = true;
+    if (publishingId && publishingId === machineId) return;
     if (!machineId) $("flash-note").textContent = "";
+    else if (machineIdPattern.test(machineId)) $("flash-note").textContent = "Publish writes the installer files for this name.";
+    else $("flash-note").textContent = "";
     return;
   }
   const urls = flashAddresses(machineId);
@@ -863,23 +866,23 @@ function showFlashAddresses() {
   desktop.textContent = urls.desktop;
   kernel.hidden = false;
   kernel.textContent = urls.kernel;
-  if (preparedId === machineId) {
-    $("flash-note").textContent = "Ubuntu Desktop: choose Automated installation and enter the first address. Ubuntu Server: at the GRUB menu, press e and add the second line to the linux line. The PC appears in the machine list when it first checks in.";
-  } else {
-    $("flash-note").textContent = "Preparing the installer files for this name.";
-  }
+  $("flash-note").textContent = "Ubuntu Desktop: choose Automated installation and enter the first address. Ubuntu Server: at the GRUB menu, press e and add the second line to the linux line. The PC appears in the machine list when it first checks in.";
 }
 
 async function prepareFlash(machineId) {
   const seq = ++prepareSeq;
+  publishingId = machineId;
   try {
     await api("api/flash-prepare", { machine_id: machineId });
     if (seq !== prepareSeq) return;
     preparedId = machineId;
+    publishingId = "";
     showFlashAddresses();
   } catch (error) {
     if (seq !== prepareSeq) return;
     preparedId = "";
+    publishingId = "";
+    showFlashAddresses();
     setNotice(error.message);
   }
 }
@@ -888,14 +891,25 @@ flashForm.machine_id.addEventListener("input", () => {
   const machineId = flashForm.machine_id.value.trim();
   if (preparedId !== machineId) preparedId = "";
   showFlashAddresses();
-  window.clearTimeout(prepareTimer);
-  if (!machineIdPattern.test(machineId)) return;
-  prepareTimer = window.setTimeout(() => prepareFlash(machineId), 350);
 });
 
 flashForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const machineId = flashForm.machine_id.value.trim();
+  if (!machineIdPattern.test(machineId)) {
+    setNotice("Machine id must be a short lowercase name.");
+    return;
+  }
+  $("flash-note").textContent = "Publishing the installer files for this name.";
+  await prepareFlash(machineId);
+});
+
+$("flash-download").addEventListener("click", async () => {
+  const machineId = flashForm.machine_id.value.trim();
+  if (!machineIdPattern.test(machineId)) {
+    setNotice("Machine id must be a short lowercase name.");
+    return;
+  }
   const headers = { "Content-Type": "application/json" };
   if (token()) headers.Authorization = "Bearer " + token();
   try {

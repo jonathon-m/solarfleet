@@ -7,6 +7,7 @@ import json
 import logging
 import socket
 import tempfile
+import zipfile
 from contextlib import asynccontextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
@@ -258,7 +259,24 @@ def create_app(
             and not (body.hostname or "").strip()
         )
 
-    async def _ensure_plan(body: FlashPlanIn) -> tuple[bytes, str, str]:
+    def _stored_generated_key(machine_id: str) -> tuple[bytes, str] | None:
+        stored = stored_plan_zip(settings.state_file, machine_id)
+        if stored is None:
+            return None
+        try:
+            with zipfile.ZipFile(stored) as archive:
+                names = set(archive.namelist())
+                if "id_ed25519" not in names or "id_ed25519.pub" not in names:
+                    return None
+                private = archive.read("id_ed25519")
+                public = archive.read("id_ed25519.pub").decode().strip()
+        except (OSError, zipfile.BadZipFile, UnicodeDecodeError):
+            return None
+        if not private or not public:
+            return None
+        return private, public
+
+    async def _ensure_plan(body: FlashPlanIn, rewrite: bool = False) -> tuple[bytes, str, str]:
         orchestrator_url, install_url, hostname = _flash_urls(body)
         if body.mac and body.mac.strip():
             try:
@@ -268,7 +286,8 @@ def create_app(
         wanted_user = body.admin_user.strip() or DEFAULT_ADMIN_USER
         stored = stored_plan_zip(settings.state_file, body.machine_id) if _can_reuse(body) else None
         if (
-            stored is not None
+            not rewrite
+            and stored is not None
             and install_file(settings.state_file, body.machine_id, "user-data") is not None
             and stored_admin_user(settings.state_file, body.machine_id) == wanted_user
             and stored_payload_version(settings.state_file, body.machine_id) == __version__
@@ -276,15 +295,27 @@ def create_app(
             fleet.allow_rejoin(body.machine_id)
             return stored.read_bytes(), orchestrator_url, install_url
 
+        kept_key = _stored_generated_key(body.machine_id) if rewrite and _can_reuse(body) and not body.ssh_public_key.strip() else None
+
         def _build() -> bytes:
             with tempfile.TemporaryDirectory(prefix="solfleet-plan-") as tmp:
                 out = Path(tmp) / "plan"
+                ssh_key = None
+                if kept_key is not None:
+                    out.mkdir(parents=True, exist_ok=True)
+                    private_path = out / "id_ed25519"
+                    public_path = out / "id_ed25519.pub"
+                    private_path.write_bytes(kept_key[0])
+                    private_path.chmod(0o600)
+                    public_path.write_text(kept_key[1] + "\n", encoding="utf-8")
+                    public_path.chmod(0o644)
+                    ssh_key = public_path
                 build_plan(
                     machine_id=body.machine_id,
                     hostname=hostname,
                     orchestrator_url=orchestrator_url,
                     out=out,
-                    ssh_key=None,
+                    ssh_key=ssh_key,
                     ssh_public_key=body.ssh_public_key,
                     admin_user=wanted_user,
                     token=settings.token,
@@ -311,7 +342,7 @@ def create_app(
     @app.post("/api/flash-prepare")
     async def flash_prepare(body: FlashPlanIn, request: Request):
         _require_dashboard(request, settings)
-        _blob, orchestrator_url, install_url = await _ensure_plan(body)
+        _blob, orchestrator_url, install_url = await _ensure_plan(body, rewrite=True)
         return {
             "orchestrator_url": orchestrator_url,
             "install_url": desktop_install_url(install_url),

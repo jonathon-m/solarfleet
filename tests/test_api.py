@@ -684,6 +684,24 @@ def test_flash_plan_generates_the_key_hostname_and_address(tmp_path):
         refreshed = client.get("/install/rig-study/autoinstall.yaml")
         assert "username: solfleet" in refreshed.text
         assert "username: admin" not in refreshed.text
+        marker = tmp_path / "installs" / "rig-study" / "leftover.txt"
+        marker.write_text("old publish\n", encoding="utf-8")
+        rewritten = client.post(
+            "/api/flash-prepare",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-study"},
+        )
+        assert rewritten.status_code == 200
+        assert not marker.exists()
+        kept = client.post(
+            "/api/flash-plan",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-study"},
+        )
+        assert kept.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(kept.content)) as archive:
+            assert archive.read("id_ed25519").decode() == private
+        assert client.get("/install/rig-study/autoinstall.yaml").status_code == 200
 
 
 def test_check_in_records_a_mac_without_replacing_one(tmp_path):
