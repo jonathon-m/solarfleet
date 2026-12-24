@@ -71,6 +71,9 @@ def test_permission_and_status_round_trip(tmp_path):
         )
         assert posted.status_code == 200
         overview = client.get("/api/overview").json()
+        rewards = {row["coin"]: row for row in overview["catalog"]["rewards"]}
+        assert rewards["XMR"]["hashrate_unit"] == "H/s"
+        assert rewards["XMR"]["usd_per_unit_per_day"] > 0
         machine = next(item for item in overview["machines"] if item["machine_id"] == "rig-live")
         assert machine["presence"] == "mining"
         assert machine["name"] == "Live"

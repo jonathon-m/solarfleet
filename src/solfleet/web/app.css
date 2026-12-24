@@ -96,6 +96,16 @@ button, input { font: inherit; color: inherit; }
 .mine-status.off .lamp { background: var(--stop); }
 .mine-status.wait { color: var(--idle); }
 .mine-status.wait .lamp { background: var(--idle); }
+.earn {
+  margin: 0.7rem 0 0;
+  font-family: var(--serif);
+  font-size: 2rem;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.earn-note { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.86rem; }
+.card-actions { margin-top: 0.8rem; }
+.card-actions > summary { color: var(--muted); }
 
 .panel {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 30%), var(--paper);
@@ -354,7 +364,7 @@ h2 {
 .loads small { color: var(--faint); }
 
 .meta { display: flex; flex-wrap: wrap; gap: 0.7rem 1rem; color: var(--muted); font-size: 0.85rem; }
-.actions { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; margin-top: 0.8rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; margin-top: 0.55rem; }
 .action-group {
   display: flex;
   flex-wrap: wrap;

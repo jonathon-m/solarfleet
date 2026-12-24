@@ -361,7 +361,18 @@ class FleetService:
                     "wake_after_seconds": settings.wake_after_seconds,
                 },
             },
-            "catalog": {"as_of": self.catalog.as_of, "note": self.catalog.note},
+            "catalog": {
+                "as_of": self.catalog.as_of,
+                "note": self.catalog.note,
+                "rewards": [
+                    {
+                        "coin": spec.coin,
+                        "hashrate_unit": spec.hashrate_unit,
+                        "usd_per_unit_per_day": spec.usd_per_unit_per_day,
+                    }
+                    for spec in self.catalog.workloads
+                ],
+            },
             "orchestrator_url": self._advertise(),
             "client_setup": public_client_setup(self.settings),
             "balances": self._balances.snapshot(self.settings),

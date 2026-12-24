@@ -6,6 +6,9 @@ const $ = (id) => document.getElementById(id);
 let thresholdsReady = false;
 let setupReady = false;
 let lastNotice = "";
+const earnSamples = [];
+const EARN_WINDOW_MS = 60000;
+const RUN_HOURS = 8;
 
 function token() {
   return sessionStorage.getItem(tokenKey) || "";
@@ -100,6 +103,61 @@ function workloadList(items, empty, live) {
     list.append(li);
   }
   return list;
+}
+
+const HASH_SCALE = { "H/s": 1, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9 };
+
+function hashesPerSecond(value, unit) {
+  const scale = HASH_SCALE[unit];
+  if (scale == null || value == null || Number.isNaN(Number(value))) return null;
+  return Number(value) * scale;
+}
+
+function catalogHashes(unit) {
+  return HASH_SCALE[unit] || null;
+}
+
+function renderEarn(machines, catalog) {
+  const rewards = new Map();
+  for (const row of (catalog && catalog.rewards) || []) {
+    rewards.set(row.coin, row);
+  }
+  const totals = new Map();
+  for (const machine of machines) {
+    if (machine.presence !== "mining") continue;
+    for (const item of machine.workloads || []) {
+      if (item.source !== "miner" || item.hashrate == null) continue;
+      const hashes = hashesPerSecond(item.hashrate, item.unit);
+      if (hashes == null) continue;
+      totals.set(item.coin, (totals.get(item.coin) || 0) + hashes);
+    }
+  }
+  const now = Date.now();
+  earnSamples.push({ t: now, totals });
+  while (earnSamples.length && now - earnSamples[0].t > EARN_WINDOW_MS) earnSamples.shift();
+
+  const coins = new Set();
+  for (const sample of earnSamples) {
+    for (const coin of sample.totals.keys()) coins.add(coin);
+  }
+
+  let usd = 0;
+  let priced = false;
+  for (const coin of coins) {
+    const reward = rewards.get(coin);
+    const unitHashes = reward ? catalogHashes(reward.hashrate_unit) : null;
+    if (!reward || !unitHashes || !earnSamples.length) continue;
+    let sum = 0;
+    for (const sample of earnSamples) sum += sample.totals.get(coin) || 0;
+    const average = sum / earnSamples.length;
+    if (average <= 0) continue;
+    usd += (average / unitHashes) * Number(reward.usd_per_unit_per_day) * (RUN_HOURS / 24);
+    priced = true;
+  }
+  $("earn").textContent = priced ? "$" + usd.toFixed(2) + "/day" : "—";
+  $("earn-note").textContent = priced
+    ? "8 hours a day, from the rolling hashrate"
+    : "A dollar estimate appears after a miner reports a rate.";
 }
 
 function renderHashrates(machines) {
@@ -421,6 +479,12 @@ function renderMachine(machine, openLogs) {
   card.append(mode);
 
   const online = machine.presence !== "offline";
+  const fold = document.createElement("details");
+  fold.className = "card-actions";
+  fold.dataset.id = machine.machine_id;
+  const foldLabel = document.createElement("summary");
+  foldLabel.textContent = "Controls";
+  fold.append(foldLabel);
   const actions = document.createElement("div");
   actions.className = "actions";
   const groups = [
@@ -515,7 +579,8 @@ function renderMachine(machine, openLogs) {
     }
     actions.append(group);
   }
-  card.append(actions);
+  fold.append(actions);
+  card.append(fold);
   return card;
 }
 
@@ -555,6 +620,7 @@ function render(data) {
   });
 
   renderHashrates(data.machines || []);
+  renderEarn(data.machines || [], data.catalog || {});
   renderPool(data.balances || []);
 
   const counts = { mining: 0, idle: 0, offline: 0, error: 0, paused: 0 };
@@ -571,6 +637,10 @@ function render(data) {
   const pageY = window.scrollY;
   const openLogs = new Map();
   const keptLogs = new Map();
+  const openControls = new Set();
+  for (const fold of bay.querySelectorAll("details.card-actions")) {
+    if (fold.open) openControls.add(fold.dataset.id);
+  }
   for (const panel of bay.querySelectorAll("details.miner-log")) {
     if (!panel.open) continue;
     openLogs.set(panel.dataset.id, [...panel.querySelectorAll("pre")].map((pre) => pre.scrollTop));
@@ -601,6 +671,8 @@ function render(data) {
         restore();
         requestAnimationFrame(restore);
       }
+      const controls = card.querySelector("details.card-actions");
+      if (controls && openControls.has(machine.machine_id)) controls.open = true;
       bay.append(card);
     }
   }
