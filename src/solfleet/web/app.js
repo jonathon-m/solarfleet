@@ -109,7 +109,7 @@ function renderEarn(earnings) {
     $("earn-note").textContent = "A dollar figure appears after a miner reports a rate.";
     return;
   }
-  const digits = usd > 0 && usd < 0.01 ? 4 : 2;
+  const digits = usd > 0 && usd < 0.01 ? 6 : 2;
   $("earn").textContent = "$" + usd.toFixed(digits);
   $("earn-note").textContent = earnings.complete ? "Last 24 hours" : "Last 24 hours so far";
 }
