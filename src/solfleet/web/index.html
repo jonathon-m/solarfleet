@@ -8,14 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=25">
+  <link rel="stylesheet" href="static/app.css?v=26">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
   <header class="top">
     <div class="brand">
       <p class="mark">Solfleet</p>
-      <p class="tag">Mine only when the sensor allows it</p>
     </div>
     <div class="clock">
       <p id="clock">—</p>
@@ -36,25 +35,13 @@
       <p class="earn-note" id="earn-note">Last 24 hours</p>
     </section>
 
-    <section class="controls" aria-label="Demo permission">
-      <div class="segment" id="demo-flag">
-        <button type="button" data-allowed="true">Allow mining</button>
-        <button type="button" data-allowed="false">Stop mining</button>
-      </div>
-    </section>
-
-    <section aria-label="Current hashrate">
-      <div class="section-head">
-        <h2>Current hashrate</h2>
-        <p id="hashrate-note"></p>
-      </div>
+    <section aria-label="Hashrate">
       <div class="hashrates" id="hashrates"></div>
     </section>
 
     <section aria-label="Pool progress">
       <div class="section-head">
         <h2>Pool</h2>
-        <p id="pool-note">Unpaid until the pool pays</p>
       </div>
       <div class="pool-progress" id="pool-progress"></div>
     </section>
@@ -119,6 +106,6 @@
 
   </main>
 
-  <script src="static/app.js?v=39"></script>
+  <script src="static/app.js?v=40"></script>
 </body>
 </html>

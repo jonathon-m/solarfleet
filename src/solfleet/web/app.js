@@ -119,13 +119,11 @@ function renderHashrates(machines) {
   root.replaceChildren();
   const totals = new Map();
   let mining = false;
-  let waiting = false;
   for (const machine of machines) {
     if (machine.presence !== "mining") continue;
     mining = true;
     for (const item of machine.workloads || []) {
       if (item.source !== "miner" || item.hashrate == null || Number.isNaN(item.hashrate)) {
-        waiting = true;
         continue;
       }
       const key = (item.coin || "") + "\n" + (item.unit || "");
@@ -143,9 +141,6 @@ function renderHashrates(machines) {
   }
   const rows = [...totals.values()];
   if (!rows.length) {
-    $("hashrate-note").textContent = mining
-      ? "The miner has not reported a rate."
-      : "Nothing is mining.";
     const empty = document.createElement("p");
     empty.className = "hardware";
     empty.textContent = mining
@@ -154,9 +149,6 @@ function renderHashrates(machines) {
     root.append(empty);
     return;
   }
-  $("hashrate-note").textContent = waiting
-    ? "Reported by the miners. A machine with no rate yet is left out."
-    : "Reported by the miners";
   for (const row of rows) {
     const card = document.createElement("article");
     card.className = "bay mining";
@@ -230,8 +222,6 @@ function renderPool(rows) {
     if (unpaid != null && target && Number(unpaid) >= Number(target)) bits.push("Payout due");
     if (row.wallet_status === "ok" && row.wallet_amount != null) {
       bits.push("Wallet " + amountText(row.wallet_amount, row.unit));
-    } else if (row.wallet_status === "private") {
-      bits.push("Wallet balance stays private");
     }
     meta.textContent = bits.join(" · ");
     if (meta.textContent) item.append(meta);
@@ -346,10 +336,6 @@ function renderMachine(machine, openLogs) {
   hardware.className = "hardware";
   hardware.textContent = machine.hardware_summary;
 
-  const summary = document.createElement("p");
-  summary.className = "summary";
-  summary.textContent = machine.selection_summary;
-
   const running = machine.presence === "mining" ? machine.workloads : [];
   const ready = machine.presence === "mining" ? [] : (machine.planned_workloads || []);
   const loads = workloadList(
@@ -369,7 +355,7 @@ function renderMachine(machine, openLogs) {
     age(machine.last_seen_age_seconds),
   ].filter(Boolean).join("  ·  ");
 
-  card.append(hardware, summary);
+  card.append(hardware);
   if (machine.presence !== "mining" && ready.length) {
     const would = document.createElement("p");
     would.className = "hardware";
@@ -423,14 +409,14 @@ function renderMachine(machine, openLogs) {
     error.textContent = machine.error;
     card.append(error);
   }
-  const mode = document.createElement("p");
-  mode.className = "hardware";
-  mode.textContent = machine.override === "allow"
-    ? "Forced on. The mining sensor is ignored for this machine."
-    : machine.override === "deny"
-      ? "Held. This machine will not mine."
-      : "Following the mining sensor.";
-  card.append(mode);
+  if (machine.override === "allow" || machine.override === "deny") {
+    const mode = document.createElement("p");
+    mode.className = "hardware";
+    mode.textContent = machine.override === "allow"
+      ? "Forced on. The mining sensor is ignored for this machine."
+      : "Held. This machine will not mine.";
+    card.append(mode);
+  }
 
   const online = machine.presence !== "offline";
   const fold = document.createElement("details");
@@ -567,12 +553,6 @@ function render(data) {
     banner.hidden = true;
   }
 
-  document.querySelector(".controls").hidden = !data.controls.manual_flag;
-  document.querySelectorAll("#demo-flag button").forEach((button) => {
-    const on = button.dataset.allowed === "true";
-    button.setAttribute("aria-pressed", String(readings.mining_allowed === on));
-  });
-
   renderHashrates(data.machines || []);
   renderEarn(data.earnings || null);
   renderPool(data.balances || []);
@@ -684,17 +664,6 @@ async function refresh() {
     setNotice(error.message || "The orchestrator is not responding.");
   }
 }
-
-$("demo-flag").addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-allowed]");
-  if (!button) return;
-  try {
-    await api("api/demo-permission", { allowed: button.dataset.allowed === "true" });
-    await refresh();
-  } catch (error) {
-    setNotice(error.message);
-  }
-});
 
 $("client-setup").addEventListener("submit", async (event) => {
   event.preventDefault();
