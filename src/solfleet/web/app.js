@@ -6,9 +6,6 @@ const $ = (id) => document.getElementById(id);
 let thresholdsReady = false;
 let setupReady = false;
 let lastNotice = "";
-const earnSamples = [];
-const EARN_SAMPLES = 10;
-const RUN_HOURS = 8;
 
 function token() {
   return sessionStorage.getItem(tokenKey) || "";
@@ -105,62 +102,16 @@ function workloadList(items, empty, live) {
   return list;
 }
 
-const HASH_SCALE = { "H/s": 1, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9 };
-
-function hashesPerSecond(value, unit) {
-  const scale = HASH_SCALE[unit];
-  if (scale == null || value == null || Number.isNaN(Number(value))) return null;
-  return Number(value) * scale;
-}
-
-function catalogHashes(unit) {
-  return HASH_SCALE[unit] || null;
-}
-
-function renderEarn(machines, catalog) {
-  const rewards = new Map();
-  for (const row of (catalog && catalog.rewards) || []) {
-    rewards.set(row.coin, row);
+function renderEarn(earnings) {
+  const usd = earnings && earnings.usd != null ? Number(earnings.usd) : null;
+  if (usd == null || Number.isNaN(usd)) {
+    $("earn").textContent = "—";
+    $("earn-note").textContent = "A dollar figure appears after a miner reports a rate.";
+    return;
   }
-  const totals = new Map();
-  for (const machine of machines) {
-    if (machine.presence !== "mining") continue;
-    for (const item of machine.workloads || []) {
-      if (item.source !== "miner" || item.hashrate == null) continue;
-      const hashes = hashesPerSecond(item.hashrate, item.unit);
-      if (hashes == null) continue;
-      totals.set(item.coin, (totals.get(item.coin) || 0) + hashes);
-    }
-  }
-  if (!totals.size) {
-    earnSamples.length = 0;
-  } else {
-    earnSamples.push(totals);
-    while (earnSamples.length > EARN_SAMPLES) earnSamples.shift();
-  }
-
-  const coins = new Set();
-  for (const sample of earnSamples) {
-    for (const coin of sample.keys()) coins.add(coin);
-  }
-
-  let usd = 0;
-  let priced = false;
-  for (const coin of coins) {
-    const reward = rewards.get(coin);
-    const unitHashes = reward ? catalogHashes(reward.hashrate_unit) : null;
-    if (!reward || !unitHashes || !earnSamples.length) continue;
-    let sum = 0;
-    for (const sample of earnSamples) sum += sample.get(coin) || 0;
-    const average = sum / earnSamples.length;
-    if (average <= 0) continue;
-    usd += (average / unitHashes) * Number(reward.usd_per_unit_per_day) * (RUN_HOURS / 24);
-    priced = true;
-  }
-  $("earn").textContent = priced ? "$" + usd.toFixed(2) + "/day" : "—";
-  $("earn-note").textContent = priced
-    ? "8 hours a day, from the last 10 reported hashrates"
-    : "A dollar estimate appears after a miner reports a rate.";
+  const digits = usd > 0 && usd < 0.01 ? 4 : 2;
+  $("earn").textContent = "$" + usd.toFixed(digits);
+  $("earn-note").textContent = earnings.complete ? "Last 24 hours" : "Last 24 hours so far";
 }
 
 function renderHashrates(machines) {
@@ -623,7 +574,7 @@ function render(data) {
   });
 
   renderHashrates(data.machines || []);
-  renderEarn(data.machines || [], data.catalog || {});
+  renderEarn(data.earnings || null);
   renderPool(data.balances || []);
 
   const counts = { mining: 0, idle: 0, offline: 0, error: 0, paused: 0 };

@@ -824,6 +824,34 @@ def test_removed_machine_stays_off_the_list(tmp_path):
     assert "rig-study" not in reloaded.removed
 
 
+def test_earnings_follow_reported_hashrate_over_the_last_day(tmp_path):
+    service = FleetService(_settings(tmp_path))
+    now = 1_800_000_000.0
+    service.earn_samples = [
+        {"t": now - 3600, "rates": {"XMR": 4250.0}},
+        {"t": now - 3599, "rates": {"XMR": 4250.0}},
+        {"t": now - 10, "rates": {"XMR": 4250.0}},
+        {"t": now - 9, "rates": {}},
+    ]
+    earned = service.earnings(now)
+    expected = 4250.0 * 0.000012 * (2 / 86400)
+    assert earned["usd"] == expected
+    assert earned["complete"] is False
+
+    service.earn_samples = [
+        {"t": now - 90000, "rates": {"XMR": 100000.0}},
+        {"t": now - 89999, "rates": {"XMR": 100000.0}},
+        {"t": now - 2, "rates": {"XMR": 4250.0}},
+        {"t": now - 1, "rates": {"XMR": 4250.0}},
+    ]
+    recent = service.earnings(now)
+    assert recent["usd"] == 4250.0 * 0.000012 * (2 / 86400)
+
+    service._save_earnings()
+    reloaded = FleetService(_settings(tmp_path))
+    assert reloaded.earn_samples[-1]["rates"]["XMR"] == 4250.0
+
+
 def test_primary_mac_prefers_an_interface_that_is_up(tmp_path):
     net = tmp_path / "net"
     for name, mac, state in (

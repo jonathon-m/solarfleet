@@ -35,6 +35,9 @@ WAKE_TIMEOUT_SECONDS = 180
 logger = logging.getLogger("solfleet.orchestrator")
 
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+EARN_WINDOW_SECONDS = 24 * 3600
+EARN_MAX_GAP_SECONDS = 5
+HASH_SCALE = {"H/s": 1.0, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9}
 
 
 @dataclass
@@ -90,6 +93,8 @@ class FleetService:
         self.removed: set[str] = set()
         self.events: list[dict] = []
         self.samples: list[dict] = []
+        self.earn_samples: list[dict] = []
+        self._earn_saved_at = 0.0
         self.readings = Readings(None, None, None, "unconfigured")
         self.manual_flag: bool | None = True if settings.demo_mode else None
         self._seen_policy = False
@@ -101,6 +106,7 @@ class FleetService:
         self._ha_cache: Readings | None = None
         self._ha_cache_at = 0.0
         self._load()
+        self._load_earnings()
         if settings.demo_mode:
             self._seed_demo()
         self.log("Solfleet orchestrator is up.")
@@ -135,6 +141,7 @@ class FleetService:
         self._finish_forced_shutdowns()
         self._maybe_wake(now_m)
         self._record_sample()
+        self._record_earnings()
         self._log_policy()
         self._log_presence()
 
@@ -377,6 +384,7 @@ class FleetService:
             "client_setup": public_client_setup(self.settings),
             "balances": self._balances.snapshot(self.settings),
             "server_time": iso(utcnow()),
+            "earnings": self.earnings(),
         }
 
     def present(self, machine: Machine) -> dict:
@@ -720,6 +728,102 @@ class FleetService:
         if operator and not (self._wants(machine) and machine.machine_id in self._fitting_ids()):
             message += " Mining permission is off, so the machine should boot and stay idle."
         self.log(message)
+
+    def _earn_path(self) -> Path:
+        return Path(self.settings.state_file).expanduser().resolve().parent / "earnings.json"
+
+    def _fleet_rates(self) -> dict[str, float]:
+        totals: dict[str, float] = {}
+        for machine in self.machines.values():
+            view = self.present(machine)
+            if view.get("presence") != "mining":
+                continue
+            for item in view.get("workloads") or []:
+                if not isinstance(item, dict) or item.get("source") != "miner":
+                    continue
+                scale = HASH_SCALE.get(str(item.get("unit") or ""))
+                rate = item.get("hashrate")
+                coin = item.get("coin")
+                if scale is None or not isinstance(coin, str) or not isinstance(rate, (int, float)):
+                    continue
+                totals[coin] = totals.get(coin, 0.0) + float(rate) * scale
+        return totals
+
+    def _record_earnings(self, now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        self.earn_samples.append({"t": now, "rates": self._fleet_rates()})
+        cutoff = now - EARN_WINDOW_SECONDS
+        self.earn_samples = [sample for sample in self.earn_samples if sample["t"] >= cutoff]
+        if now - self._earn_saved_at >= 30:
+            self._save_earnings()
+
+    def earnings(self, now: float | None = None) -> dict:
+        now = time.time() if now is None else now
+        rewards = {
+            spec.coin: (HASH_SCALE.get(spec.hashrate_unit), spec.usd_per_unit_per_day)
+            for spec in self.catalog.workloads
+        }
+        samples = [sample for sample in self.earn_samples if sample["t"] >= now - EARN_WINDOW_SECONDS]
+        usd = 0.0
+        tracked = 0.0
+        reported = False
+        for index, sample in enumerate(samples):
+            rates = sample.get("rates") or {}
+            if rates:
+                reported = True
+            end = samples[index + 1]["t"] if index + 1 < len(samples) else now
+            gap = end - sample["t"]
+            if gap <= 0 or gap > EARN_MAX_GAP_SECONDS:
+                continue
+            tracked += gap
+            for coin, hashes in rates.items():
+                unit_hashes, daily = rewards.get(coin, (None, 0.0))
+                if not unit_hashes or hashes <= 0:
+                    continue
+                usd += (hashes / unit_hashes) * daily * (gap / EARN_WINDOW_SECONDS)
+        span = 0.0
+        if samples:
+            span = max(0.0, min(now, samples[-1]["t"]) - samples[0]["t"])
+        return {
+            "usd": usd if reported else None,
+            "window_seconds": EARN_WINDOW_SECONDS,
+            "tracked_seconds": tracked,
+            "complete": span >= EARN_WINDOW_SECONDS - 60,
+        }
+
+    def _load_earnings(self) -> None:
+        path = self._earn_path()
+        if not path.exists():
+            return
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        rows = raw.get("samples") if isinstance(raw, dict) else None
+        if not isinstance(rows, list):
+            return
+        loaded = []
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("t"), (int, float)):
+                continue
+            rates = row.get("rates")
+            if not isinstance(rates, dict):
+                continue
+            clean = {
+                str(coin): float(value)
+                for coin, value in rates.items()
+                if isinstance(coin, str) and isinstance(value, (int, float))
+            }
+            loaded.append({"t": float(row["t"]), "rates": clean})
+        cutoff = time.time() - EARN_WINDOW_SECONDS
+        self.earn_samples = [sample for sample in loaded if sample["t"] >= cutoff]
+
+    def _save_earnings(self) -> None:
+        path = self._earn_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"samples": self.earn_samples}), encoding="utf-8")
+        path.chmod(0o600)
+        self._earn_saved_at = time.time()
 
     def _record_sample(self) -> None:
         self.samples.append(
