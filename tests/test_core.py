@@ -156,12 +156,12 @@ def test_randomx_threads_follow_l3_cache():
     assert dual.chosen[0].threads == 2
 
 
-def test_a_card_under_6gb_does_not_mine_a_gpu_coin():
+def test_a_card_under_2gb_does_not_mine_a_gpu_coin():
     catalog = load_catalog()
     inventory = Inventory(
         cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
         memory_mb=16000,
-        gpus=[GpuInfo("nvidia", "NVIDIA GeForce GTX 1060 6GB", 0, 4096, "580", True)],
+        gpus=[GpuInfo("amd", "Radeon R9 380", 0, 1024, "rocm", True)],
     )
     chosen = select_workloads(
         inventory,
@@ -171,7 +171,26 @@ def test_a_card_under_6gb_does_not_mine_a_gpu_coin():
         cpu_enabled=False,
     )
     assert chosen.chosen == []
-    assert any("6144 to 7999 MiB" in note for note in chosen.notes)
+    assert any("2048 to 7999 MiB" in note for note in chosen.notes)
+
+
+def test_a_2gb_or_4gb_card_mines_zano():
+    catalog = load_catalog()
+    for memory_mb in (2048, 4096):
+        inventory = Inventory(
+            cpu=CpuInfo("Intel Core i5-6600K", 4, 4, l3_kb=6144),
+            memory_mb=16000,
+            gpus=[GpuInfo("amd", "Radeon R9 380", 0, memory_mb, "rocm", True)],
+        )
+        result = select_workloads(
+            inventory,
+            catalog,
+            installed_miners={"srbminer"},
+            allow_concurrent=False,
+            cpu_enabled=False,
+        )
+        assert result.chosen[0].coin == "ZANO"
+        assert result.chosen[0].algorithm == "progpow_zano"
 
 
 def test_a_6gb_card_mines_zano():

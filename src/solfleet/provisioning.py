@@ -19,8 +19,8 @@ DEFAULT_POOLS = {
 PREVIOUS_XMR_POOL = "pool.supportxmr.com:3333"
 # Dated 2026-12-24. A card mines a coin only when its reported memory meets the floor.
 # KawPow epoch 624 needs 6016 MB, and a card reporting 6144 MiB could not allocate it.
-# Ravencoin therefore starts at 8000 MiB. Zano ProgPoWZ fits a card that reports 6144 MiB.
-GPU_COIN_MEMORY_MB = {"ZANO": 6144, "RVN": 8000}
+# Ravencoin therefore starts at 8000 MiB. Zano ProgPoWZ fits a card that reports 2048 MiB.
+GPU_COIN_MEMORY_MB = {"ZANO": 2048, "RVN": 8000}
 
 
 def wallet_matches(coin: str, value: str) -> bool:

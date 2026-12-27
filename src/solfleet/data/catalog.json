@@ -54,7 +54,7 @@
       "hashrate_unit": "MH/s",
       "metric": "zano_mhs",
       "usd_per_unit_per_day": 0.015,
-      "min_memory_mb": 6144,
+      "min_memory_mb": 2048,
       "max_memory_mb": 7999
     }
   ]

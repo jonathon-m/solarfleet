@@ -439,6 +439,20 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
         assert six["config"]["wallets"]["ZANO"] == zano
         assert "RVN" not in six["config"]["wallets"]
         assert six["config"]["pools"]["ZANO"] == "au.lproute.com:8866"
+        client.post(
+            "/api/v1/machines/rig-2gb/status",
+            headers=headers,
+            json={
+                "machine_id": "rig-2gb",
+                "hardware": {
+                    "cpu": True,
+                    "gpus": [{"vendor": "amd", "runtime_ok": True, "memory_mb": 2048}],
+                },
+            },
+        )
+        two = client.get("/api/v1/permission/rig-2gb", headers=headers).json()
+        assert two["config"]["wallets"]["ZANO"] == zano
+        assert "RVN" not in two["config"]["wallets"]
 
         overview = client.get("/api/overview").json()
         encoded = str(overview)
