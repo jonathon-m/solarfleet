@@ -162,6 +162,7 @@ class Controller:
         self._reboot_sent = False
         self._pages_recovery_started = False
         self._clocks_raised = False
+        self._clock_helper_repair = False
         self._update_started = False
         if self.inventory is None and self.inventory_error is None:
             self._load_inventory()
@@ -358,6 +359,9 @@ class Controller:
         chosen = self.selection.chosen if self.selection else []
         if not any(choice.miner in {"wildrig", "srbminer"} for choice in chosen):
             return None
+        missing = self._install_clock_helper()
+        if missing:
+            return missing
         try:
             result = subprocess.run(
                 ["sudo", "-n", "/usr/local/sbin/solfleet-gpu-clocks", "raise"],
@@ -372,6 +376,26 @@ class Controller:
             return f"Could not raise the GPU clocks. {detail}"
         self._clocks_raised = True
         return None
+
+    def _install_clock_helper(self) -> str | None:
+        helper = Path("/usr/local/sbin/solfleet-gpu-clocks")
+        if helper.is_file():
+            return None
+        if self._clock_helper_repair:
+            return "The GPU clock helper is not installed."
+        self._clock_helper_repair = True
+        logger.info("GPU clock helper is missing. Installing it from the controller update.")
+        try:
+            subprocess.run(
+                ["sudo", "-n", "/usr/local/sbin/solfleet-client-update"],
+                check=False,
+                timeout=180,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return f"Could not install the GPU clock helper: {exc}"
+        if helper.is_file():
+            return None
+        return "The GPU clock helper is not installed."
 
     def _restore_gpu_clocks(self) -> None:
         if not self._clocks_raised or self.settings.simulate or self.settings.fixture:

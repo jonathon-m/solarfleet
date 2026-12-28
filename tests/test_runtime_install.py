@@ -10,6 +10,7 @@ from solfleet.client_update import (
     _bundle_version,
     apply_update_bundle,
     build_update_bundle,
+    ensure_update_scripts,
     ensure_login_password,
     ensure_miner_paths,
 )
@@ -299,15 +300,18 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     bundle = build_update_bundle()
-    assert _bundle_version(bundle) == "0.2.65"
+    assert _bundle_version(bundle) == "0.2.66"
     version = apply_update_bundle(bundle, root=root)
-    assert version == "0.2.65"
+    assert version == "0.2.66"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "usr/local/sbin/solfleet-tune-randomx").is_file()
     assert (root / "usr/local/sbin/solfleet-ignore-lid").is_file()
     assert (root / "usr/local/sbin/solfleet-wifi").is_file()
     assert (root / "usr/local/sbin/solfleet-reboot").is_file()
     assert (root / "usr/local/sbin/solfleet-randomx-recover").is_file()
+    assert (root / "usr/local/sbin/solfleet-gpu-clocks").is_file()
+    (root / "usr/local/sbin/solfleet-gpu-clocks").unlink()
+    ensure_update_scripts(bundle, root=root)
     assert (root / "usr/local/sbin/solfleet-gpu-clocks").is_file()
     assert (root / "etc/udev/rules.d/20-solfleet-msr.rules").is_file()
     unit = (root / "etc/systemd/system/solfleet-miner.service").read_text(encoding="utf-8")

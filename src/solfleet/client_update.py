@@ -101,8 +101,7 @@ def apply_update_bundle(blob: bytes, *, root: Path = Path("/")) -> str:
         if project.is_file():
             shutil.copy2(project, root / "opt/solfleet-src/pyproject.toml")
         templates = source / "templates"
-        for name, mode in SCRIPTS.items():
-            _install(templates / name, root / "usr/local/sbin" / name, mode)
+        _install_scripts(templates, root)
         for name in UNITS:
             _install(templates / name, root / "etc/systemd/system" / name, 0o644)
         _install(templates / "provision.sh", root / "root/solfleet-seed/provision.sh", 0o755)
@@ -117,8 +116,37 @@ def apply_update_bundle(blob: bytes, *, root: Path = Path("/")) -> str:
     return version
 
 
+def _install_scripts(templates: Path, root: Path) -> None:
+    """Install every helper in the update, including one this updater did not know yet."""
+    names = set(SCRIPTS)
+    if templates.is_dir():
+        for path in templates.iterdir():
+            if path.is_file() and path.name.startswith("solfleet-") and path.suffix == "":
+                names.add(path.name)
+    for name in sorted(names):
+        source = templates / name
+        if source.is_file():
+            _install(source, root / "usr/local/sbin" / name, SCRIPTS.get(name, 0o755))
+
+
+def ensure_update_scripts(blob: bytes, *, root: Path = Path("/")) -> None:
+    """Put helper scripts from the current update onto a PC that already has this version."""
+    with tempfile.TemporaryDirectory(prefix="solfleet-scripts-") as tmp:
+        extracted = Path(tmp)
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+            tar.extractall(extracted, filter="data")
+        templates = extracted / "solfleet" / "templates"
+        _install_scripts(templates, root)
+        sudoers = templates / "sudoers"
+        if sudoers.is_file():
+            _install(sudoers, root / "etc/sudoers.d/solfleet", 0o440)
+
+
 def _install(source: Path, dest: Path, mode: int) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        dest.chmod(0o644)
+        dest.unlink()
     shutil.copy2(source, dest)
     dest.chmod(mode)
 
@@ -205,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
         blob = response.read(40_000_000)
     version = _bundle_version(blob)
     if version == __version__:
+        ensure_update_scripts(blob)
         print(f"Controller is already {version}.")
         return 0
     version = apply_update_bundle(blob)
