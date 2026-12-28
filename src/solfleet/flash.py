@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.69"',
+                'version = "0.2.70"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -698,7 +698,7 @@ The controller runs as `ssmf`, not as root. It may run `/usr/local/sbin/solfleet
 - A Radeon card SRBMiner does not list, such as an R9 285 or R9 380, uses WildRig Multi 0.52.3 at `/usr/local/bin/wildrig-multi`. Zano login is the wallet, and the machine name is the password.
 - A later boot runs the same installer only when a binary is missing or does not match the pin.
 - These builds are for x86_64. Another architecture is reported and left without a miner.
-- On first boot the PC installs the GPU runtime itself. NVIDIA gets the Ubuntu compute driver and `nvidia-smi`. A GTX 10-series card gets the proprietary 580 driver. AMD gets the OpenCL runtime. The PC reboots if the new driver needs it.
+- On first boot the PC installs the GPU runtime itself. NVIDIA gets the Ubuntu compute driver and `nvidia-smi`. A GTX 10-series card gets the proprietary 580 driver. AMD gets the OpenCL runtime. A card older than Polaris gets the 22.40 legacy runtime. The PC reboots if the new driver needs it.
 - A GPU that still has no runtime after that attempt is reported and not used.
 
 ## 6. Wake-on-LAN persistence

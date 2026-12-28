@@ -339,7 +339,12 @@ def detect_hardware() -> Inventory:
         meminfo=meminfo,
         nvidia_smi=nvidia,
         lspci=lspci,
-        rocm_ok=amd_runtime_ready(lspci, clinfo, rocm),
+        rocm_ok=amd_runtime_ready(
+            lspci,
+            clinfo,
+            rocm,
+            _run(["dpkg-query", "-W", "-f", "${Version}", "opencl-legacy-amdgpu-pro-icd"]),
+        ),
         amd_memory_mb=read_amd_memory_mb(),
     )
 

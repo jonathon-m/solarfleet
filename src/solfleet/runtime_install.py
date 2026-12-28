@@ -6,7 +6,9 @@ new driver will only load after boot. A Maxwell, Pascal, or Volta card gets
 the proprietary 580 driver, because a newer branch or the open module will
 not attach to it. A Radeon card older than Vega gets AMD's legacy OpenCL
 runtime, because the current ROCm runtime does not drive those cards. A
-working runtime is left alone.
+card older than Polaris gets the 22.40 legacy runtime. The later 23.20
+runtime compiled ProgPoW kernels on an R9 380 that submitted no shares.
+A working runtime is left alone.
 """
 
 from __future__ import annotations
@@ -23,6 +25,9 @@ from pathlib import Path
 STAMP = Path("/var/lib/solfleet/runtime-install.json")
 AMD_INDEX = "https://repo.radeon.com/amdgpu-install/"
 AMD_LEGACY_INDEX = "https://repo.radeon.com/amdgpu/5.7.1/ubuntu/"
+# WildRig's own Zano guide uses this legacy OpenCL release on older Radeon cards.
+AMD_PRE_POLARIS_INDEX = "https://repo.radeon.com/amdgpu/5.4.6/ubuntu/"
+PRE_POLARIS_OPENCL = "22.40"
 AMD_LEGACY_DIR = Path("/tmp/solfleet-amd-legacy")
 AMD_PRO_LIB = Path("/opt/amdgpu-pro/lib/x86_64-linux-gnu")
 AMD_LIB = Path("/opt/amdgpu/lib/x86_64-linux-gnu")
@@ -60,6 +65,32 @@ LEGACY_AMD_PACKAGES = (
         "194bf41a21b40f8305f532818a5d2491dca0f6f0750b3d2b538c54f57dbb2dfd",
     ),
 )
+PRE_POLARIS_AMD_PACKAGES = (
+    (
+        "pool/main/a/amdgpu-core/amdgpu-core_5.4.50406-1580598.22.04_all.deb",
+        "9f05d21d16610733778ed621bc0f654db2a78a67b6c03f9c7f442d278deae778",
+    ),
+    (
+        "pool/proprietary/a/amdgpu-pro-core/amdgpu-pro-core_22.40-1580631.22.04_all.deb",
+        "b2ff71c9d55e23a5a5f1682975c28e979d0a0ef16442fb51f7ecc9484cdb56e8",
+    ),
+    (
+        "pool/main/libd/libdrm-amdgpu-common/libdrm-amdgpu-common_1.0.0.50406-1600687.22.04_all.deb",
+        "a5e5d9d868e6cf856fbf0bb82ddbca4b2830b45e0204fe57964301770602f8dd",
+    ),
+    (
+        "pool/main/libd/libdrm-amdgpu/libdrm2-amdgpu_2.4.113.50406-1580598.22.04_amd64.deb",
+        "fc47865500e1de145b311cc945989159d9a26e3886b2810b7995103b9a975528",
+    ),
+    (
+        "pool/main/libd/libdrm-amdgpu/libdrm-amdgpu-amdgpu1_2.4.113.50406-1580598.22.04_amd64.deb",
+        "864469c26d1fec06fc4fe7912b92c9950d487c6af6b73aec439eab03f00815de",
+    ),
+    (
+        "pool/proprietary/o/opencl-legacy-amdgpu-pro/opencl-legacy-amdgpu-pro-icd_22.40-1580631.22.04_amd64.deb",
+        "0034e9774d0c335069ffac0a35a49c90253425fb41bc1eaa18a86837023f01dd",
+    ),
+)
 VERSION_DIR = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
 DEB_NAME = re.compile(r"^amdgpu-install_[0-9][^/]*_all\.deb$")
 NVIDIA_PACKAGE = re.compile(
@@ -87,6 +118,16 @@ LEGACY_AMD = re.compile(
     r"gfx80[0-3]|"
     r"r[579]\s*[23][0-9]{2}x?|"
     r"rx\s*[45][0-9]{2}x?|"
+    r"hd\s*7[789][0-9]{2}"
+    r")\b",
+    re.IGNORECASE,
+)
+# Tonga and the other cards WildRig still mines, older than Polaris.
+PRE_POLARIS_AMD = re.compile(
+    r"\b(?:"
+    r"tonga|hawaii|bonaire|fiji|grenada|pitcairn|tahiti|cape\s*verde|oland|hainan|"
+    r"gfx80[0-2]|"
+    r"r[579]\s*[23][0-9]{2}x?|"
     r"hd\s*7[789][0-9]{2}"
     r")\b",
     re.IGNORECASE,
@@ -141,23 +182,41 @@ def nvidia_needs_legacy_driver(lspci: str) -> bool:
     return LEGACY_NVIDIA.search(lspci) is not None
 
 
+def _amd_display_line(line: str) -> bool:
+    lower = line.lower()
+    if "vga compatible controller" not in lower and "3d controller" not in lower and "display controller" not in lower:
+        return False
+    return "amd/ati" in lower or "advanced micro devices" in lower
+
+
 def amd_needs_legacy_opencl(lspci: str) -> bool:
     """True when an AMD card is older than the ROCm OpenCL runtime."""
     for line in lspci.splitlines():
-        lower = line.lower()
-        if "vga compatible controller" not in lower and "3d controller" not in lower and "display controller" not in lower:
-            continue
-        if "amd/ati" not in lower and "advanced micro devices" not in lower:
-            continue
-        if LEGACY_AMD.search(line):
+        if _amd_display_line(line) and LEGACY_AMD.search(line):
             return True
     return False
 
 
-def amd_runtime_ready(lspci: str, clinfo: str, rocm_smi: str = "") -> bool:
+def amd_needs_pre_polaris_opencl(lspci: str) -> bool:
+    """True when an AMD card is older than Polaris."""
+    for line in lspci.splitlines():
+        if _amd_display_line(line) and PRE_POLARIS_AMD.search(line):
+            return True
+    return False
+
+
+def installed_legacy_opencl_version(query: str) -> str:
+    return query.strip()
+
+
+def amd_runtime_ready(lspci: str, clinfo: str, rocm_smi: str = "", opencl_version: str = "") -> bool:
     # rocm-smi can answer on a card the OpenCL runtime still cannot use.
     if amd_needs_legacy_opencl(lspci):
-        return amd_runtime_ok(clinfo, "")
+        if not amd_runtime_ok(clinfo, ""):
+            return False
+        if amd_needs_pre_polaris_opencl(lspci):
+            return installed_legacy_opencl_version(opencl_version).startswith(PRE_POLARIS_OPENCL)
+        return True
     return amd_runtime_ok(clinfo, rocm_smi)
 
 
@@ -220,13 +279,23 @@ def install_runtime(
         if nvidia_needs_legacy_driver(lspci):
             stamp["legacy_driver_tried"] = True
         changed = True
+    opencl_version = run(["dpkg-query", "-W", "-f", "${Version}", "opencl-legacy-amdgpu-pro-icd"])
     if "amd" in vendors and not amd_runtime_ready(
         lspci,
         run(["clinfo"]),
         run(["rocm-smi", "--showproductname"]),
+        opencl_version,
     ):
-        notes.extend(_install_amd(run, download, legacy=amd_needs_legacy_opencl(lspci)))
+        notes.extend(
+            _install_amd(
+                run,
+                download,
+                legacy=amd_needs_legacy_opencl(lspci),
+                pre_polaris=amd_needs_pre_polaris_opencl(lspci),
+            )
+        )
         changed = True
+        opencl_version = run(["dpkg-query", "-W", "-f", "${Version}", "opencl-legacy-amdgpu-pro-icd"])
     nvidia_ready = "nvidia" not in vendors or nvidia_runtime_ok(
         run(["nvidia-smi", "--query-gpu=index", "--format=csv,noheader"])
     )
@@ -234,6 +303,7 @@ def install_runtime(
         lspci,
         run(["clinfo"]),
         run(["rocm-smi", "--showproductname"]),
+        opencl_version,
     )
     if nvidia_ready and amd_ready:
         stamp["ready"] = True
@@ -270,10 +340,10 @@ def _install_nvidia(run, *, legacy: bool) -> list[str]:
     return [f"Installed the NVIDIA driver and {package}."]
 
 
-def _install_amd(run, download, *, legacy: bool) -> list[str]:
+def _install_amd(run, download, *, legacy: bool, pre_polaris: bool = False) -> list[str]:
     run(["apt-get", "install", "-y", "clinfo", "ocl-icd-libopencl1"])
     if legacy:
-        return _install_amd_legacy(run, download)
+        return _install_amd_legacy(run, download, pre_polaris=pre_polaris)
     if amd_runtime_ok(run(["clinfo"]), run(["rocm-smi", "--showproductname"])):
         return ["The AMD OpenCL runtime is ready."]
     index = download(AMD_INDEX).decode("utf-8", "replace")
@@ -288,21 +358,25 @@ def _install_amd(run, download, *, legacy: bool) -> list[str]:
     return [f"Installed the AMD OpenCL runtime from driver package {version}."]
 
 
-def _install_amd_legacy(run, download) -> list[str]:
+def _install_amd_legacy(run, download, *, pre_polaris: bool = False) -> list[str]:
     run(["apt-get", "install", "-y", "libdrm-amdgpu1"])
     AMD_LEGACY_DIR.mkdir(parents=True, exist_ok=True)
+    index = AMD_PRE_POLARIS_INDEX if pre_polaris else AMD_LEGACY_INDEX
+    packages = PRE_POLARIS_AMD_PACKAGES if pre_polaris else LEGACY_AMD_PACKAGES
     debs: list[str] = []
-    for relative, digest in LEGACY_AMD_PACKAGES:
-        blob = download(AMD_LEGACY_INDEX + relative)
+    for relative, digest in packages:
+        blob = download(index + relative)
         if hashlib.sha256(blob).hexdigest() != digest:
             raise RuntimeInstallError("The AMD legacy OpenCL package did not match its checksum.")
         path = AMD_LEGACY_DIR / Path(relative).name
         path.write_bytes(blob)
         debs.append(str(path))
-    run(["apt-get", "install", "-y", *debs])
+    run(["apt-get", "install", "-y", "--allow-downgrades", *debs])
     _finish_legacy_opencl()
     run(["ldconfig"])
     run(["usermod", "-aG", "render,video", "ssmf"])
+    if pre_polaris:
+        return ["Installed the AMD 22.40 legacy OpenCL runtime for this Radeon card."]
     return ["Installed the AMD legacy OpenCL runtime for this Radeon card."]
 
 
@@ -340,7 +414,7 @@ def _save(path: Path, stamp: dict) -> None:
 
 
 def _run(argv: list[str]) -> str:
-    probe = argv[:1] in (["nvidia-smi"], ["clinfo"], ["rocm-smi"])
+    probe = argv[:1] in (["nvidia-smi"], ["clinfo"], ["rocm-smi"], ["dpkg-query"])
     try:
         completed = subprocess.run(argv, capture_output=True, text=True, check=False)
     except FileNotFoundError:
@@ -354,7 +428,11 @@ def _run(argv: list[str]) -> str:
 
 
 def _download(url: str) -> bytes:
-    if not url.startswith(AMD_INDEX) and not url.startswith(AMD_LEGACY_INDEX):
+    if (
+        not url.startswith(AMD_INDEX)
+        and not url.startswith(AMD_LEGACY_INDEX)
+        and not url.startswith(AMD_PRE_POLARIS_INDEX)
+    ):
         raise RuntimeInstallError("Refusing to download a GPU package from outside the AMD repository.")
     request = urllib.request.Request(url, headers={"User-Agent": "solfleet"})
     with urllib.request.urlopen(request, timeout=120) as response:
