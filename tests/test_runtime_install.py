@@ -63,9 +63,12 @@ def test_runtime_checks_match_the_tools_the_miner_needs():
     assert not amd_needs_legacy_opencl(vega)
     assert not amd_runtime_ready(tonga, "", "GPU[0] : Card series: Tonga\n")
     gpu = "Device Type: CL_DEVICE_TYPE_GPU\nDevice Vendor: Advanced Micro Devices, Inc.\n"
-    assert not amd_runtime_ready(tonga, gpu, "", "23.20-1664987.22.04")
-    assert amd_runtime_ready(tonga, gpu, "", "22.40-1580631.22.04")
-    assert amd_runtime_ready(polaris, gpu, "", "23.20-1664987.22.04")
+    pal = gpu + "Driver Version: 3380.4 (PAL,HSAIL)\n"
+    orca = gpu + "Driver Version: 3224.4\n"
+    assert not amd_runtime_ready(tonga, gpu, "", "22.40-1580631.22.04")
+    assert not amd_runtime_ready(tonga, pal, "", "21.20-1271047")
+    assert amd_runtime_ready(tonga, orca, "", "21.20-1271047")
+    assert amd_runtime_ready(polaris, pal, "", "")
 
 
 def test_missing_nvidia_runtime_installs_the_driver_and_reboots_once(tmp_path):
@@ -179,51 +182,55 @@ def test_pascal_card_retries_the_580_driver_after_the_first_reboot(tmp_path):
     assert any("still unavailable" in note for note in notes)
 
 
-def test_r9_380_gets_the_legacy_amd_opencl_runtime(tmp_path, monkeypatch):
-    blob = b"legacy-deb"
-    digest = hashlib.sha256(blob).hexdigest()
-    monkeypatch.setattr(
-        runtime_install,
-        "PRE_POLARIS_AMD_PACKAGES",
-        tuple((relative, digest) for relative, _digest in runtime_install.PRE_POLARIS_AMD_PACKAGES),
-    )
+def test_r9_380_gets_the_orca_amd_opencl_runtime(tmp_path, monkeypatch):
+    deb = tmp_path / "debs" / "opencl-orca-amdgpu-pro-icd_21.20-1271047_amd64.deb"
     monkeypatch.setattr(runtime_install, "AMD_LEGACY_DIR", tmp_path / "debs")
-    calls = []
-    downloaded = []
 
-    installed = {"version": "23.20-1664987.22.04"}
+    def fetch():
+        deb.parent.mkdir(parents=True, exist_ok=True)
+        deb.write_bytes(b"orca-deb")
+        return [deb]
+
+    monkeypatch.setattr(runtime_install, "fetch_orca_debs", fetch)
+    calls = []
+    installed = {"version": ""}
 
     def run(argv):
         calls.append(argv)
         if argv[0] == "dpkg-query":
             return installed["version"]
         if argv[:3] == ["apt-get", "install", "-y"] and "--allow-downgrades" in argv:
-            installed["version"] = "22.40-1580631.22.04"
-        if argv[0] == "clinfo" and installed["version"].startswith("22.40"):
-            return "Device Type: CL_DEVICE_TYPE_GPU\nDevice Vendor: Advanced Micro Devices, Inc.\n"
+            installed["version"] = "21.20-1271047"
+        if argv[0] == "clinfo" and installed["version"].startswith("21.20"):
+            return (
+                "Device Type: CL_DEVICE_TYPE_GPU\n"
+                "Device Vendor: Advanced Micro Devices, Inc.\n"
+                "Driver Version: 3224.4\n"
+            )
+        if argv[0] == "clinfo":
+            return (
+                "Device Type: CL_DEVICE_TYPE_GPU\n"
+                "Device Vendor: Advanced Micro Devices, Inc.\n"
+                "Driver Version: 3380.4 (PAL,HSAIL)\n"
+            )
         return ""
-
-    def download(url):
-        downloaded.append(url)
-        return blob
 
     notes = install_runtime(
         lspci="01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Tonga PRO [Radeon R9 285/380]\n",
         run=run,
-        download=download,
+        download=lambda url: b"",
         stamp_path=tmp_path / "stamp.json",
         reboot=False,
     )
-    assert ["apt-get", "install", "-y", "libdrm-amdgpu1"] in calls
+    assert ["apt-get", "remove", "-y", "opencl-legacy-amdgpu-pro-icd"] in calls
     assert any(
         call[:4] == ["apt-get", "install", "-y", "--allow-downgrades"]
-        and any(part.endswith("opencl-legacy-amdgpu-pro-icd_22.40-1580631.22.04_amd64.deb") for part in call)
+        and any(part.endswith("opencl-orca-amdgpu-pro-icd_21.20-1271047_amd64.deb") for part in call)
         for call in calls
     )
     assert ["amdgpu-install", "-y", "--usecase=opencl", "--no-dkms"] not in calls
-    assert downloaded
-    assert all(url.startswith(runtime_install.AMD_PRE_POLARIS_INDEX) for url in downloaded)
-    assert any("22.40" in note for note in notes)
+    assert any("21.20" in note for note in notes)
+    assert any("GPU runtime is ready." in note for note in notes)
 
 
 def test_rx_580_keeps_the_23_20_legacy_opencl_runtime(tmp_path, monkeypatch):
@@ -354,9 +361,9 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     bundle = build_update_bundle()
-    assert _bundle_version(bundle) == "0.2.70"
+    assert _bundle_version(bundle) == "0.2.71"
     version = apply_update_bundle(bundle, root=root)
-    assert version == "0.2.70"
+    assert version == "0.2.71"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "usr/local/sbin/solfleet-tune-randomx").is_file()
     assert (root / "usr/local/sbin/solfleet-ignore-lid").is_file()
