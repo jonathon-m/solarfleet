@@ -100,6 +100,7 @@ class HttpTransport:
 MINER_BINARIES = {
     "xmrig": "/usr/local/bin/xmrig",
     "srbminer": "/usr/local/bin/SRBMiner-MULTI",
+    "wildrig": "/usr/local/bin/wildrig-ng",
 }
 
 
@@ -117,7 +118,7 @@ def miner_binary(settings: ClientSettings, name: str) -> str:
 
 def installed_miners(settings: ClientSettings) -> set[str]:
     if settings.simulate:
-        return {"xmrig", "srbminer"}
+        return {"xmrig", "srbminer", "wildrig"}
     found: set[str] = set()
     for name in MINER_BINARIES:
         path = miner_binary(settings, name)

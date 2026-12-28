@@ -110,6 +110,19 @@ def build_xmrig(
 
 
 SRB_ALGORITHMS = {"kawpow", "progpow_zano"}
+# WildRig names ProgPowZ as progpowz. The catalog keeps SRBMiner's progpow_zano.
+WILDRIG_ALGORITHMS = {"kawpow": "kawpow", "progpow_zano": "progpowz"}
+WILDRIG_WINDOW = re.compile(
+    r"^10s:\s+([0-9]+(?:\.[0-9]+)?)\s*(Kh/s|Mh/s|Gh/s|Th/s|H/s)\b",
+    re.IGNORECASE,
+)
+WILDRIG_UNIT = {
+    "h/s": "H/s",
+    "kh/s": "kH/s",
+    "mh/s": "MH/s",
+    "gh/s": "GH/s",
+    "th/s": "TH/s",
+}
 
 
 def build_srbminer(
@@ -145,6 +158,46 @@ def build_srbminer(
         ",".join(str(index) for index in devices),
         "--hashrate-report-interval",
         "10",
+    ]
+
+
+def build_wildrig(
+    binary: str,
+    *,
+    pool: str,
+    wallet: str,
+    worker: str,
+    devices: list[int],
+    algorithm: str = "kawpow",
+) -> list[str]:
+    _require(POOL_RE, pool, "Pool")
+    wallet_re = ZANO_WALLET_RE if algorithm == "progpow_zano" else WALLET_RE
+    _require(wallet_re, wallet, "Wallet")
+    _require(WORKER_RE, worker, "Worker name")
+    wild_algo = WILDRIG_ALGORITHMS.get(algorithm)
+    if wild_algo is None:
+        raise LaunchError(f"WildRig cannot run {algorithm}.")
+    if not devices:
+        raise LaunchError("WildRig needs at least one GPU index.")
+    return [
+        binary,
+        "--algo",
+        wild_algo,
+        "--url",
+        f"stratum+tcp://{pool}",
+        "--user",
+        wallet,
+        "--worker",
+        worker[:RIG_ID_MAX],
+        "--pass",
+        "x",
+        "--gpu-list",
+        ",".join(str(index) for index in devices),
+        "--ui-plain",
+        "--ui-no-color",
+        "--ui-print-time",
+        "10",
+        "--no-watchdog",
     ]
 
 
@@ -190,6 +243,15 @@ def argv_for(
             devices=choice.device_indices,
             algorithm=choice.algorithm,
         )
+    if choice.miner == "wildrig":
+        return build_wildrig(
+            binary,
+            pool=pool,
+            wallet=wallet,
+            worker=worker,
+            devices=choice.device_indices,
+            algorithm=choice.algorithm,
+        )
     raise LaunchError(f"No launcher for miner {choice.miner}.")
 
 
@@ -199,6 +261,10 @@ def plain_line(line: str) -> str:
 
 def parse_hashrate(line: str) -> tuple[float, str] | None:
     line = plain_line(line)
+    wildrig = WILDRIG_WINDOW.search(line)
+    if wildrig:
+        unit = WILDRIG_UNIT.get(wildrig.group(2).lower(), wildrig.group(2))
+        return float(wildrig.group(1)), unit
     total = SRB_TOTAL.search(line)
     if total:
         return float(total.group(1)), total.group(2)

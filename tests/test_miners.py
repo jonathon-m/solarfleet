@@ -8,6 +8,7 @@ from solfleet.miners import (
     RecentLog,
     build_simulated,
     build_srbminer,
+    build_wildrig,
     build_xmrig,
     parse_hashrate,
     waiting_detail,
@@ -166,6 +167,28 @@ def test_a_silent_srbminer_exit_is_reported(tmp_path):
     error = supervisor.reconcile([choice], lambda _choice: [str(script)])
     assert error == "No GPU devices available to mine with"
     supervisor.stop_all()
+
+
+def test_wildrig_starts_progpowz_on_the_selected_card():
+    argv = build_wildrig(
+        "/usr/local/bin/wildrig-ng",
+        pool="au.lproute.com:8866",
+        wallet="Zx" + "A" * 95,
+        worker="shed",
+        devices=[1],
+        algorithm="progpow_zano",
+    )
+    assert argv[argv.index("--algo") + 1] == "progpowz"
+    assert argv[argv.index("--url") + 1] == "stratum+tcp://au.lproute.com:8866"
+    assert argv[argv.index("--user") + 1] == "Zx" + "A" * 95
+    assert argv[argv.index("--worker") + 1] == "shed"
+    assert argv[argv.index("--gpu-list") + 1] == "1"
+    assert "--ui-plain" in argv
+    assert parse_hashrate("10s:                  8.12 Mh/s              120 W      Accepted: 3 [100.00%]") == (
+        8.12,
+        "MH/s",
+    )
+    assert parse_hashrate("10s:                  n/a              -      Accepted: - [0.00%]") is None
 
 
 def test_xmrig_asks_for_randomx_tuning():

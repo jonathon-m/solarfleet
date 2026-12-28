@@ -926,7 +926,7 @@ class FleetService:
             selection = select_workloads(
                 inventory,
                 self.catalog,
-                installed_miners={"xmrig", "srbminer"},
+                installed_miners={"xmrig", "srbminer", "wildrig"},
                 allow_concurrent=True,
                 reserve_cores=1,
                 power_limit_watts=watts,

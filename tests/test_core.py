@@ -185,12 +185,52 @@ def test_a_2gb_or_4gb_card_mines_zano():
         result = select_workloads(
             inventory,
             catalog,
-            installed_miners={"srbminer"},
+            installed_miners={"srbminer", "wildrig"},
             allow_concurrent=False,
             cpu_enabled=False,
         )
         assert result.chosen[0].coin == "ZANO"
         assert result.chosen[0].algorithm == "progpow_zano"
+        assert result.chosen[0].miner == "wildrig"
+
+
+def test_an_r9_380_needs_wildrig():
+    catalog = load_catalog()
+    inventory = Inventory(
+        cpu=CpuInfo("Intel Core i5-6600K", 4, 4, l3_kb=6144),
+        memory_mb=16000,
+        gpus=[GpuInfo("amd", "Radeon R9 285/380", 0, 4096, "amdgpu", True)],
+    )
+    missing = select_workloads(
+        inventory,
+        catalog,
+        installed_miners={"srbminer"},
+        allow_concurrent=False,
+        cpu_enabled=False,
+    )
+    assert missing.chosen == []
+    assert any("wildrig is not installed" in note for note in missing.notes)
+
+    mixed = Inventory(
+        cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
+        memory_mb=16000,
+        gpus=[
+            GpuInfo("amd", "Radeon RX 6600", 0, 8176, "rocm", True),
+            GpuInfo("amd", "Tonga PRO [Radeon R9 380]", 1, 4096, "amdgpu", True),
+        ],
+    )
+    result = select_workloads(
+        mixed,
+        catalog,
+        installed_miners={"srbminer", "wildrig"},
+        allow_concurrent=True,
+        cpu_enabled=False,
+    )
+    by_miner = {item.miner: item for item in result.chosen}
+    assert by_miner["srbminer"].coin == "RVN"
+    assert by_miner["srbminer"].device_indices == [0]
+    assert by_miner["wildrig"].coin == "ZANO"
+    assert by_miner["wildrig"].device_indices == [1]
 
 
 def test_a_6gb_card_mines_zano():
@@ -245,6 +285,7 @@ def test_unrecognized_gpu_uses_a_default_estimate():
         cpu_enabled=False,
     )
     assert result.chosen[0].algorithm == "kawpow"
+    assert result.chosen[0].miner == "srbminer"
     assert result.chosen[0].using_default_estimate is True
     assert "unrecognized" in result.chosen[0].reason.lower() or "default" in result.chosen[0].reason.lower()
 

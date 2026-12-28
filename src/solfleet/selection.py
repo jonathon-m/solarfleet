@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from solfleet.models import Catalog, Inventory, SelectionResult, WorkloadChoice, WorkloadSpec
+from solfleet.gpu_support import srbminer_supports, wildrig_supports
+from solfleet.models import Catalog, GpuInfo, Inventory, SelectionResult, WorkloadChoice, WorkloadSpec
 
 
 def reward_score(hashrate: float, usd_per_unit_per_day: float) -> float:
@@ -81,10 +82,12 @@ def select_workloads(
                     f"Skipped {gpu.vendor.upper()} {gpu.model}: the driver runtime is not available."
                 )
 
-    best: dict[str, WorkloadChoice] = {}
+    # One winner per device and miner. A vendor can run SRBMiner and WildRig
+    # together when the machine has both a supported card and an older one.
+    best: dict[tuple[str, str], WorkloadChoice] = {}
     for spec in catalog.workloads:
         for device in spec.devices:
-            choice = _consider(
+            for choice in _consider(
                 spec,
                 device,
                 inventory,
@@ -95,12 +98,11 @@ def select_workloads(
                 require_wallets,
                 reserve_cores,
                 notes,
-            )
-            if choice is None:
-                continue
-            current = best.get(device)
-            if current is None or choice.score_usd_per_day > current.score_usd_per_day:
-                best[device] = choice
+            ):
+                key = (choice.device_class, choice.miner)
+                current = best.get(key)
+                if current is None or choice.score_usd_per_day > current.score_usd_per_day:
+                    best[key] = choice
 
     chosen = list(best.values())
     if not allow_concurrent and len(chosen) > 1:
@@ -145,12 +147,10 @@ def _consider(
     require_wallets: bool,
     reserve_cores: int,
     notes: list[str],
-) -> WorkloadChoice | None:
+) -> list[WorkloadChoice]:
     if device not in groups:
-        return None
-    if spec.miner not in installed_miners:
-        notes.append(f"Skipped {spec.id}: {spec.miner} is not installed.")
-        return None
+        return []
+    fitted: list[GpuInfo] | None = None
     if device != "cpu" and (spec.min_memory_mb is not None or spec.max_memory_mb is not None):
         fitted = [
             gpu
@@ -172,16 +172,58 @@ def _consider(
                 notes.append(
                     f"Skipped {spec.id} on {device}: no GPU reports at most {spec.max_memory_mb} MiB."
                 )
-            return None
+            return []
     if require_wallets and not _usable_wallet(wallets, spec.coin):
         notes.append(f"Skipped {spec.id}: the {spec.coin} wallet is not configured.")
-        return None
+        return []
     if spec.usd_per_unit_per_day <= 0:
         notes.append(f"Skipped {spec.id}: the reward rate is not positive.")
-        return None
+        return []
 
+    if device == "cpu":
+        if spec.miner not in installed_miners:
+            notes.append(f"Skipped {spec.id}: {spec.miner} is not installed.")
+            return []
+        choice = _choice_for(spec, device, inventory, catalog, reserve_cores, spec.miner, None, notes)
+        return [] if choice is None else [choice]
+
+    cards = fitted if fitted is not None else list(groups[device])
+    srb_cards = [gpu for gpu in cards if srbminer_supports(gpu)]
+    wild_cards = [gpu for gpu in cards if wildrig_supports(gpu)]
+    chosen: list[WorkloadChoice] = []
+    if srb_cards:
+        if spec.miner not in installed_miners:
+            notes.append(f"Skipped {spec.id}: {spec.miner} is not installed.")
+        else:
+            choice = _choice_for(
+                spec, device, inventory, catalog, reserve_cores, spec.miner, srb_cards, notes
+            )
+            if choice is not None:
+                chosen.append(choice)
+    if wild_cards:
+        if "wildrig" not in installed_miners:
+            notes.append(f"Skipped {spec.id}: wildrig is not installed.")
+        else:
+            choice = _choice_for(
+                spec, device, inventory, catalog, reserve_cores, "wildrig", wild_cards, notes
+            )
+            if choice is not None:
+                chosen.append(choice)
+    return chosen
+
+
+def _choice_for(
+    spec: WorkloadSpec,
+    device: str,
+    inventory: Inventory,
+    catalog: Catalog,
+    reserve_cores: int,
+    miner: str,
+    gpus: list[GpuInfo] | None,
+    notes: list[str],
+) -> WorkloadChoice | None:
     hashrate, draw, label, defaulted, threads, indices = _estimate(
-        spec, device, inventory, catalog, reserve_cores
+        spec, device, inventory, catalog, reserve_cores, gpus
     )
     if hashrate <= 0:
         notes.append(f"Skipped {spec.id} on {device}: estimated hashrate is zero.")
@@ -194,12 +236,13 @@ def _consider(
     if defaulted:
         reason = "Hashrate is a default for an unrecognized model. " + reason
     notes.append(f"Candidate {spec.id} on {label}: ${score:.4f}/day.")
+    workload_id = spec.id if miner == spec.miner else f"{spec.id}:{miner}"
     return WorkloadChoice(
-        workload_id=spec.id,
+        workload_id=workload_id,
         coin=spec.coin,
         coin_name=spec.coin_name,
         algorithm=spec.algorithm,
-        miner=spec.miner,
+        miner=miner,
         device_class=device,
         hashrate=hashrate,
         hashrate_unit=spec.hashrate_unit,
@@ -220,6 +263,7 @@ def _estimate(
     inventory: Inventory,
     catalog: Catalog,
     reserve_cores: int,
+    gpus: list[GpuInfo] | None = None,
 ) -> tuple[float, float, str, bool, int | None, list[int]]:
     if device == "cpu":
         cores = inventory.cpu.physical_cores
@@ -241,15 +285,16 @@ def _estimate(
         label = f"{inventory.cpu.model} ({used} cores)"
         return hashrate, draw, label, defaulted, used, []
 
-    gpus = [gpu for gpu in inventory.gpus if gpu.vendor == device and gpu.runtime_ok]
-    if spec.min_memory_mb is not None or spec.max_memory_mb is not None:
-        gpus = [
-            gpu
-            for gpu in gpus
-            if gpu.memory_mb is not None
-            and (spec.min_memory_mb is None or gpu.memory_mb >= spec.min_memory_mb)
-            and (spec.max_memory_mb is None or gpu.memory_mb <= spec.max_memory_mb)
-        ]
+    if gpus is None:
+        gpus = [gpu for gpu in inventory.gpus if gpu.vendor == device and gpu.runtime_ok]
+        if spec.min_memory_mb is not None or spec.max_memory_mb is not None:
+            gpus = [
+                gpu
+                for gpu in gpus
+                if gpu.memory_mb is not None
+                and (spec.min_memory_mb is None or gpu.memory_mb >= spec.min_memory_mb)
+                and (spec.max_memory_mb is None or gpu.memory_mb <= spec.max_memory_mb)
+            ]
     total_hash = 0.0
     total_draw = 0.0
     defaulted = False
