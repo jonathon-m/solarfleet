@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from solfleet.app import create_app
 from solfleet.client_update import (
+    _bundle_version,
     apply_update_bundle,
     build_update_bundle,
     ensure_login_password,
@@ -297,8 +298,10 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
     assert "secrets.yaml" not in names
 
     root = tmp_path / "root"
-    version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.60"
+    bundle = build_update_bundle()
+    assert _bundle_version(bundle) == "0.2.61"
+    version = apply_update_bundle(bundle, root=root)
+    assert version == "0.2.61"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "usr/local/sbin/solfleet-tune-randomx").is_file()
     assert (root / "usr/local/sbin/solfleet-ignore-lid").is_file()

@@ -193,6 +193,45 @@ def test_update_button_asks_an_old_controller_to_update(tmp_path):
     assert service.permission_document("rig-a")["update_requested"] is False
 
 
+def test_a_current_controller_is_not_left_updating(tmp_path):
+    from solfleet import __version__
+
+    _app_tuple = _app(tmp_path)
+    service = _app_tuple[1]
+    service.ingest_status("rig-a", {
+        "machine_id": "rig-a",
+        "name": "A",
+        "state": "mining",
+        "controller_version": __version__,
+        "error": "Updating the controller.",
+        "installs": {"runtime": "finished", "miners": "finished", "update": "running"},
+    })
+    service.machines["rig-a"].update_requested = True
+    card = next(item for item in service.overview()["machines"] if item["machine_id"] == "rig-a")
+    assert card["controller_version"] == __version__
+    assert card["update_available"] is False
+    assert card["update_requested"] is False
+    assert card["installs"]["update"] == "finished"
+    assert card["error"] is None
+
+
+def test_an_old_controller_still_shows_the_update_in_progress(tmp_path):
+    _app_tuple = _app(tmp_path)
+    service = _app_tuple[1]
+    service.ingest_status("rig-a", {
+        "machine_id": "rig-a",
+        "name": "A",
+        "state": "idle",
+        "controller_version": "0.2.31",
+        "error": "Updating the controller.",
+        "installs": {"update": "running"},
+    })
+    card = next(item for item in service.overview()["machines"] if item["machine_id"] == "rig-a")
+    assert card["update_available"] is True
+    assert card["installs"]["update"] == "running"
+    assert card["error"] == "Updating the controller."
+
+
 def test_overview_shows_a_short_miner_log(tmp_path):
     _app_tuple = _app(tmp_path)
     service = _app_tuple[1]

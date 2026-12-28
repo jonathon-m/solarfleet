@@ -74,6 +74,14 @@ def build_update_bundle() -> bytes:
     return buffer.getvalue()
 
 
+def _bundle_version(blob: bytes) -> str:
+    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+        extracted = tar.extractfile("VERSION")
+        if extracted is None:
+            raise RuntimeError("The controller update did not contain a version.")
+        return extracted.read().decode("utf-8").strip()
+
+
 def apply_update_bundle(blob: bytes, *, root: Path = Path("/")) -> str:
     with tempfile.TemporaryDirectory(prefix="solfleet-update-") as tmp:
         extracted = Path(tmp)
@@ -194,6 +202,10 @@ def main(argv: list[str] | None = None) -> int:
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "User-Agent": "solfleet"})
     with urllib.request.urlopen(request, timeout=60) as response:
         blob = response.read(40_000_000)
+    version = _bundle_version(blob)
+    if version == __version__:
+        print(f"Controller is already {version}.")
+        return 0
     version = apply_update_bundle(blob)
     subprocess.run(["/opt/solfleet/venv/bin/pip", "install", "--upgrade", "/opt/solfleet-src"], check=True)
     if not Path("/opt/solfleet/venv/bin/solfleet").is_file():

@@ -314,8 +314,13 @@ class FleetService:
             self._remember_mac(machine, reported_mac, replace=False)
         reported_version = payload.get("controller_version")
         if isinstance(reported_version, str) and reported_version.strip() == __version__:
-            machine.update_requested = False
-            machine.update_requested_at = None
+            if machine.update_requested:
+                machine.update_requested = False
+                machine.update_requested_at = None
+                self._save()
+            else:
+                machine.update_requested = False
+                machine.update_requested_at = None
         devices = parse_devices(payload)
         if devices is not None and devices != machine.devices:
             machine.devices = devices
@@ -453,6 +458,10 @@ class FleetService:
         reported_version = (machine.payload or {}).get("controller_version") if machine.payload else None
         if not isinstance(reported_version, str):
             reported_version = None
+        if not projected and reported_version == __version__:
+            installs, error = _settled_update(installs, error)
+            machine.update_requested = False
+            machine.update_requested_at = None
         if presence == "mining" and not projected and not error:
             error = _missing_rate_reason(workloads, reported_version)
         update_available = (
@@ -1064,6 +1073,19 @@ class FleetService:
 
 def _says_updating(error: object) -> bool:
     return isinstance(error, str) and "Updating the controller" in error
+
+
+def _settled_update(installs: object, error: object) -> tuple[dict, object]:
+    """A controller that is already current is not still updating."""
+    settled = dict(installs) if isinstance(installs, dict) else {}
+    if settled.get("update") in {"running", "failed"}:
+        settled["update"] = "finished"
+    if error in {
+        "Updating the controller.",
+        "The controller update failed.",
+    }:
+        error = None
+    return settled, error
 
 
 def _plain_miner_logs(value: object) -> list[dict]:
