@@ -26,6 +26,7 @@ from solfleet.provisioning import (
     restore_profile,
     update_profile,
 )
+from solfleet.miners import ZANO_NOT_MINING, wildrig_zano_without_share, zano_rate_is_real
 from solfleet.selection import select_workloads
 from solfleet.wol import canonical_mac, send_magic_packet
 
@@ -38,9 +39,9 @@ MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 EARN_WINDOW_SECONDS = 24 * 3600
 EARN_MAX_GAP_SECONDS = 5
 HASH_SCALE = {"H/s": 1.0, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9, "TH/s": 1e12}
-# WildRig reports Zano in TH/s. SRBMiner reports it in MH/s. The dashboard
-# adds rates only when the coin and the unit match, so Zano is shown in kH/s.
-ZANO_KH = {"H/s": 0.001, "kH/s": 1.0, "MH/s": 1e3, "GH/s": 1e6, "TH/s": 1e9}
+# SRBMiner reports Zano in MH/s. The dashboard adds rates only when the coin
+# and the unit match, so a real Zano rate is shown in kH/s.
+ZANO_KH = {"H/s": 0.001, "kH/s": 1.0, "MH/s": 1e3}
 
 
 @dataclass
@@ -430,7 +431,11 @@ class FleetService:
             summary = payload.get("selection_summary") or "No workload reported."
             notes = payload.get("selection_notes") or []
             installs = payload.get("installs") if isinstance(payload.get("installs"), dict) else {}
-            workloads = [_zano_khs(_plain_workload(item)) for item in (payload.get("workloads") or [])]
+            logs = payload.get("miner_logs")
+            workloads = [
+                _account_for_zano(_plain_workload(item), logs)
+                for item in (payload.get("workloads") or [])
+            ]
             temps = payload.get("temps") or {"cpu_c": None, "gpus": []}
             simulated = bool(payload.get("simulated"))
             error = _plain_rate_error(payload.get("error"))
@@ -1120,7 +1125,7 @@ def _plain_miner_logs(value: object) -> list[dict]:
 
 
 def _zano_khs(item: object) -> object:
-    """Show a Zano rate in kH/s so WildRig and SRBMiner can be added together."""
+    """Show a real Zano rate in kH/s so miners can be added together."""
     if not isinstance(item, dict) or item.get("coin") != "ZANO":
         return item
     rate = item.get("hashrate")
@@ -1128,6 +1133,27 @@ def _zano_khs(item: object) -> object:
     if scale is None or not isinstance(rate, (int, float)) or isinstance(rate, bool):
         return item
     return {**item, "hashrate": float(rate) * scale, "unit": "kH/s"}
+
+
+def _account_for_zano(item: object, logs: object) -> object:
+    """Drop a Zano rate that is not real mining, then show a real rate in kH/s."""
+    if not isinstance(item, dict) or item.get("coin") != "ZANO":
+        return item
+    rate = item.get("hashrate")
+    unit = str(item.get("unit") or "")
+    implausible = (
+        isinstance(rate, (int, float))
+        and not isinstance(rate, bool)
+        and not zano_rate_is_real(float(rate), unit)
+    )
+    if implausible or wildrig_zano_without_share(logs):
+        return {
+            **item,
+            "hashrate": None,
+            "source": "unreported",
+            "detail": ZANO_NOT_MINING,
+        }
+    return _zano_khs(item)
 
 
 def _plain_workload(item: object) -> object:
@@ -1167,6 +1193,8 @@ def _missing_rate_reason(workloads: list, controller_version: object) -> str | N
             "which did not read the miner. Restart the PC so it updates."
         )
     detail = next((str(item.get("detail")) for item in missing if item.get("detail")), "")
+    if detail == ZANO_NOT_MINING:
+        return detail
     if detail:
         return f"{label} has not reported a rate. {detail}"
     return f"{label} has not reported a rate yet."

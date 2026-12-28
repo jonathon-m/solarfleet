@@ -11,7 +11,10 @@ from solfleet.miners import (
     build_wildrig,
     build_xmrig,
     parse_hashrate,
+    parse_wildrig_accepted,
     waiting_detail,
+    wildrig_zano_without_share,
+    zano_rate_is_real,
 )
 from solfleet.models import WorkloadChoice
 
@@ -190,6 +193,25 @@ def test_wildrig_starts_progpowz_on_the_selected_card():
         "MH/s",
     )
     assert parse_hashrate("10s:                  n/a              -      Accepted: - [0.00%]") is None
+    assert parse_hashrate("10s:                             15.10 Th/s          16.8W 901.5   Accepted: - [0.00%]") == (
+        15.10,
+        "TH/s",
+    )
+    assert parse_wildrig_accepted(
+        "10s:                             15.10 Th/s          16.8W 901.5   Accepted: - [0.00%]"
+    ) == 0
+    assert parse_wildrig_accepted(
+        "10s:                  8.12 Mh/s              120 W      Accepted: 3 [100.00%]"
+    ) == 3
+    assert zano_rate_is_real(15.10, "TH/s") is False
+    assert zano_rate_is_real(8.12, "MH/s") is True
+    assert wildrig_zano_without_share([{
+        "coin": "ZANO",
+        "lines": [
+            "WildRig 1.0.16 (linux/x86_64)",
+            "10s:                             15.10 Th/s          16.8W 901.5   Accepted: - [0.00%]",
+        ],
+    }]) is True
 
 
 def test_xmrig_asks_for_randomx_tuning():
@@ -234,6 +256,50 @@ def test_simulated_miner_starts_and_stops():
     finally:
         miner.stop()
     assert miner.running is False
+
+
+def test_wildrig_zano_is_not_mining_until_a_share_is_accepted(tmp_path):
+    script = tmp_path / "wildrig-ng"
+    script.write_text(
+        "#!/usr/bin/env python3\n"
+        "import time\n"
+        "print('WildRig 1.0.16 (linux/x86_64)', flush=True)\n"
+        "print('10s:                             15.10 Th/s          16.8W 901.5   Accepted: - [0.00%]', flush=True)\n"
+        "time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    choice = WorkloadChoice(
+        workload_id="zano-progpowz",
+        coin="ZANO",
+        coin_name="Zano",
+        algorithm="progpow_zano",
+        miner="wildrig",
+        device_class="amd",
+        hashrate=5.5,
+        hashrate_unit="MH/s",
+        score_usd_per_day=0.09,
+        estimated_draw_watts=160,
+        devices_label="R9 380",
+        using_default_estimate=False,
+        reason="test",
+        device_indices=[0],
+    )
+    miner = ManagedMiner(choice, [str(script)])
+    supervisor = MinerSupervisor()
+    supervisor.miners[choice.workload_id] = miner
+    try:
+        for _ in range(40):
+            if miner.saw_rate_line:
+                break
+            time.sleep(0.05)
+        row = supervisor.snapshots()[0]
+        assert miner.running
+        assert row["hashrate"] is None
+        assert row["source"] == "unreported"
+        assert row["detail"] == "The GPU is not mining Zano. The pool has accepted no shares."
+    finally:
+        miner.stop()
 
 
 def test_recent_log_keeps_the_start_and_the_latest_lines():

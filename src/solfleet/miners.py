@@ -123,6 +123,14 @@ WILDRIG_UNIT = {
     "gh/s": "GH/s",
     "th/s": "TH/s",
 }
+WILDRIG_ACCEPTED = re.compile(
+    r"^10s:.*?Accepted:\s+(?:(-)|([0-9]+))",
+    re.IGNORECASE,
+)
+# ProgPoWZ on these cards is measured in MH/s. A household PC does not reach 2 GH/s.
+ZANO_RATE_CEILING_HS = 2e9
+ZANO_HASH_HS = {"H/s": 1.0, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9, "TH/s": 1e12}
+ZANO_NOT_MINING = "The GPU is not mining Zano. The pool has accepted no shares."
 
 
 def build_srbminer(
@@ -261,6 +269,46 @@ def plain_line(line: str) -> str:
     return ANSI.sub("", line).strip()
 
 
+def parse_wildrig_accepted(line: str) -> int | None:
+    match = WILDRIG_ACCEPTED.search(plain_line(line))
+    if not match:
+        return None
+    if match.group(1):
+        return 0
+    return int(match.group(2))
+
+
+def zano_rate_is_real(rate: float, unit: str) -> bool:
+    """A Zano rate is live only in the range these miners actually produce."""
+    if unit in {"GH/s", "TH/s"}:
+        return False
+    scale = ZANO_HASH_HS.get(unit)
+    if scale is None or not isinstance(rate, (int, float)) or isinstance(rate, bool) or rate <= 0:
+        return False
+    return float(rate) * scale < ZANO_RATE_CEILING_HS
+
+
+def wildrig_zano_without_share(logs: object) -> bool:
+    """True when a WildRig Zano log shows a rate and the pool has accepted no share."""
+    if not isinstance(logs, list):
+        return False
+    lines: list[str] = []
+    for item in logs:
+        if not isinstance(item, dict) or item.get("coin") != "ZANO":
+            continue
+        raw = item.get("lines")
+        if isinstance(raw, list):
+            lines.extend(line for line in raw if isinstance(line, str))
+    if not any("wildrig" in line.lower() for line in lines):
+        return False
+    accepted = None
+    for line in lines:
+        parsed = parse_wildrig_accepted(line)
+        if parsed is not None:
+            accepted = parsed
+    return accepted is not None and accepted < 1
+
+
 def parse_hashrate(line: str) -> tuple[float, str] | None:
     line = plain_line(line)
     wildrig = WILDRIG_WINDOW.search(line)
@@ -281,6 +329,18 @@ def parse_hashrate(line: str) -> tuple[float, str] | None:
     return float(match.group(1)), unit
 
 
+def choice_is_zano(choice: WorkloadChoice) -> bool:
+    return choice.coin == "ZANO"
+
+
+def _wildrig_zano_not_mining(miner: ManagedMiner) -> bool:
+    if miner.choice.miner != "wildrig" or not choice_is_zano(miner.choice):
+        return False
+    if miner.hashrate is not None and not zano_rate_is_real(miner.hashrate, miner.unit):
+        return True
+    return miner.saw_rate_line and miner.shares_accepted < 1
+
+
 def waiting_detail(problem: str, last_line: str) -> str:
     if problem:
         return problem
@@ -299,6 +359,8 @@ class ManagedMiner:
         self.hashrate: float | None = None
         self.unit: str = choice.hashrate_unit
         self.hashrate_source = "estimate"
+        self.shares_accepted = 0
+        self.saw_rate_line = False
         self.crashed = False
         self.failure: str | None = None
         self._last_line = ""
@@ -357,11 +419,23 @@ class ManagedMiner:
                     lowered = text.lower()
                     if any(word in lowered for word in ("error", "no gpu", "cannot", "failed", "unable")):
                         self._problem = text
+                accepted = parse_wildrig_accepted(text)
+                if accepted is not None:
+                    self.shares_accepted = accepted
                 parsed = parse_hashrate(text)
                 if parsed is None:
                     continue
-                self.hashrate, self.unit = parsed
+                self.saw_rate_line = True
+                rate, unit = parsed
+                if choice_is_zano(self.choice) and not zano_rate_is_real(rate, unit):
+                    self.hashrate = None
+                    self.hashrate_source = "unreported"
+                    self._problem = ZANO_NOT_MINING
+                    continue
+                self.hashrate, self.unit = rate, unit
                 self.hashrate_source = "miner"
+                if self._problem == ZANO_NOT_MINING:
+                    self._problem = ""
         except OSError:
             pass
         code = self.proc.poll()
@@ -465,6 +539,14 @@ class MinerSupervisor:
         rows = []
         for miner in self.miners.values():
             choice = miner.choice
+            hashrate = miner.hashrate
+            unit = miner.unit
+            detail = None if hashrate is not None else waiting_detail(
+                miner._problem, miner._last_line
+            )
+            if _wildrig_zano_not_mining(miner):
+                hashrate = None
+                detail = ZANO_NOT_MINING
             rows.append(
                 {
                     "id": choice.workload_id,
@@ -473,12 +555,10 @@ class MinerSupervisor:
                     "algorithm": choice.algorithm,
                     "device": choice.device_class,
                     "label": choice.devices_label,
-                    "hashrate": miner.hashrate,
-                    "unit": miner.unit,
-                    "source": "miner" if miner.hashrate is not None else "unreported",
-                    "detail": None if miner.hashrate is not None else waiting_detail(
-                        miner._problem, miner._last_line
-                    ),
+                    "hashrate": hashrate,
+                    "unit": unit,
+                    "source": "miner" if hashrate is not None else "unreported",
+                    "detail": detail,
                     "pid": miner.pid,
                     "draw_watts": choice.estimated_draw_watts,
                 }

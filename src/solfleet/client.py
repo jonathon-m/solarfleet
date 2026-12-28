@@ -21,7 +21,7 @@ from solfleet.hardware import (
     read_primary_mac,
     read_wol_mac,
 )
-from solfleet.miners import MinerSupervisor, argv_for, waiting_detail
+from solfleet.miners import ZANO_NOT_MINING, MinerSupervisor, argv_for, waiting_detail
 from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.provisioning import apply_client_setup
@@ -331,8 +331,18 @@ class Controller:
     def _unreported_reason(self) -> str | None:
         waiting = []
         miners = getattr(self.supervisor, "miners", {})
+        reported = {
+            item.get("id"): item
+            for item in self.supervisor.snapshots()
+        }
         for miner in miners.values():
-            if miner.running and miner.hashrate is None:
+            if not miner.running:
+                continue
+            row = reported.get(miner.choice.workload_id) or {}
+            if row.get("detail") == ZANO_NOT_MINING:
+                waiting.append(ZANO_NOT_MINING)
+                continue
+            if row.get("hashrate") is None:
                 detail = waiting_detail(miner._problem, miner._last_line)
                 name = miner.choice.coin_name
                 waiting.append(f"{name} has not reported a rate. {detail}")
