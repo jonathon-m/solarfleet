@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.57"',
+                'version = "0.2.58"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from solfleet.app import create_app
 from solfleet.config import OrchestratorSettings
 from solfleet.flash import build_plan
+from solfleet.ha_options import forget_saved_client_profile
 from solfleet.service import FleetService
 from solfleet.wifi import apply_saved, usable_wifi, wired_up
 
@@ -108,6 +109,31 @@ def test_client_setup_pushes_wifi_and_hides_the_password(tmp_path):
     assert reloaded.settings.wifi_ssid == "Shed"
     assert reloaded.settings.wifi_password == "password1"
     assert reloaded.machines["rig-wifi"].link == "wifi"
+
+
+def test_saved_wifi_does_not_clear_wallets_from_the_addon_config(tmp_path):
+    state = tmp_path / "state.json"
+    state.write_text(
+        '{"client_profile": {"wallets": {}, "wifi_ssid": "Shed", "wifi_password": "password1"}}\n',
+        encoding="utf-8",
+    )
+    forget_saved_client_profile(state)
+    settings = OrchestratorSettings(
+        token="fleet-token-unique",
+        start_loop=False,
+        state_file=str(state),
+        wallets={
+            "XMR": "4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "RVN": "RAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "ZANO": "ZxD5aoLDPTdcaRx4uCpyW4XiLfEXejepAVz8cSY2fwHNEiJNu6NmpBBDLGTJzCsUvn3acCVDVDPMV8yQXdPooAp338Se7AxeH",
+        },
+    )
+    service = FleetService(settings)
+    assert service.settings.wallets["XMR"].startswith("4A")
+    assert service.settings.wallets["RVN"].startswith("RA")
+    assert service.settings.wallets["ZANO"].startswith("Zx")
+    assert service.settings.wifi_ssid == "Shed"
+    assert service.settings.wifi_password == "password1"
 
 
 def test_flash_plan_includes_wifi_without_putting_it_in_the_written_plan(tmp_path):

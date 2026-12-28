@@ -259,7 +259,9 @@ def profile_from_settings(settings) -> dict:
 def restore_profile(settings, profile: dict) -> None:
     if not isinstance(profile, dict):
         return
-    settings.wallets = usable_wallets(profile.get("wallets"))
+    # A Wi-Fi-only record is restored after the add-on options load. Leave those wallets in place.
+    if "wallets" in profile:
+        settings.wallets = usable_wallets(profile.get("wallets"))
     pools = usable_pools(profile.get("pools"))
     if pools:
         merged = usable_pools(settings.pools)
