@@ -208,10 +208,11 @@ def build_wildrig(
         *login,
         "--gpu-list",
         ",".join(str(index) for index in devices),
-        # Kernel 1 is the old ProgPoW kernel. WildRig NG compiled kernel 1 on this
-        # Tonga card and the pool never received a share. Kernel 2 is the pre-Vega default.
+        # Kernel 2 compiled on this Tonga card and reported tens of thousands of MH/s
+        # with no shares. Kernel 1 is the older ProgPoW kernel, kept for drivers
+        # whose OpenCL compiler produces a bad kernel 2.
         "--progpow-kernel",
-        "2",
+        "1",
         "--no-color",
         "--print-time",
         "10",
