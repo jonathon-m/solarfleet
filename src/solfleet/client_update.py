@@ -204,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         check=False,
     )
     subprocess.run(["systemctl", "restart", "solfleet-wol.service"], check=False)
+    subprocess.run(["systemctl", "restart", "solfleet-runtime.service"], check=False)
     try:
         ensure_miner_paths(Path("/etc/solfleet/machine.yaml"))
     except (OSError, ValueError):

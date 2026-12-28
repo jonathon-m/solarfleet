@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from solfleet.models import CpuInfo, GpuInfo, Inventory
-from solfleet.runtime_install import amd_runtime_ok
+from solfleet.runtime_install import amd_runtime_ready
 
 
 class InventoryError(RuntimeError):
@@ -330,6 +330,7 @@ def detect_hardware() -> Inventory:
             "--format=csv,noheader,nounits",
         ]
     )
+    lspci = _run(["lspci"])
     rocm = _run(["rocm-smi", "--showproductname"])
     clinfo = _run(["clinfo"], timeout=20)
     return inventory_from_outputs(
@@ -337,8 +338,8 @@ def detect_hardware() -> Inventory:
         cpuinfo=cpuinfo,
         meminfo=meminfo,
         nvidia_smi=nvidia,
-        lspci=_run(["lspci"]),
-        rocm_ok=amd_runtime_ok(clinfo, rocm),
+        lspci=lspci,
+        rocm_ok=amd_runtime_ready(lspci, clinfo, rocm),
         amd_memory_mb=read_amd_memory_mb(),
     )
 

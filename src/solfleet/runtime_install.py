@@ -4,11 +4,14 @@ NVIDIA needs the proprietary driver and nvidia-smi. AMD needs an OpenCL
 runtime that clinfo can see. The installer runs as root and reboots when a
 new driver will only load after boot. A Maxwell, Pascal, or Volta card gets
 the proprietary 580 driver, because a newer branch or the open module will
-not attach to it. A working runtime is left alone.
+not attach to it. A Radeon card older than Vega gets AMD's legacy OpenCL
+runtime, because the current ROCm runtime does not drive those cards. A
+working runtime is left alone.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -19,6 +22,44 @@ from pathlib import Path
 
 STAMP = Path("/var/lib/solfleet/runtime-install.json")
 AMD_INDEX = "https://repo.radeon.com/amdgpu-install/"
+AMD_LEGACY_INDEX = "https://repo.radeon.com/amdgpu/5.7.1/ubuntu/"
+AMD_LEGACY_DIR = Path("/tmp/solfleet-amd-legacy")
+AMD_PRO_LIB = Path("/opt/amdgpu-pro/lib/x86_64-linux-gnu")
+AMD_LIB = Path("/opt/amdgpu/lib/x86_64-linux-gnu")
+LEGACY_ICD = Path("/etc/OpenCL/vendors/amdocl-orca64.icd")
+LEGACY_LDCONFIG = Path("/etc/ld.so.conf.d/solfleet-amdgpu-pro.conf")
+LEGACY_MODESET_RULES = (
+    Path("/lib/udev/rules.d/91-amdgpu-pro-modeset.rules"),
+    Path("/etc/udev/rules.d/91-amdgpu-pro-modeset.rules"),
+)
+# Last AMD driver that still ships the legacy OpenCL ICD. These jammy
+# userspace packages install under /opt and do not replace the kernel driver.
+LEGACY_AMD_PACKAGES = (
+    (
+        "pool/main/a/amdgpu-core/amdgpu-core_5.7.50701-1664922.22.04_all.deb",
+        "959d31d673c6c632e8816fecf5a0bc6bc342cfefdbb9655cb1727cb4d6356e0c",
+    ),
+    (
+        "pool/proprietary/a/amdgpu-pro-core/amdgpu-pro-core_23.20-1664987.22.04_all.deb",
+        "b5e09509b7d7bddf3335d81ba7338cf2d86c1b76ae918e8ae7331fd407867fad",
+    ),
+    (
+        "pool/main/libd/libdrm-amdgpu-common/libdrm-amdgpu-common_1.0.0.50701-1664922.22.04_all.deb",
+        "d8430ddfa127d3137cb7e13b011589d3540bdc9ff9fe6292398ccbda17a8182c",
+    ),
+    (
+        "pool/main/libd/libdrm-amdgpu/libdrm2-amdgpu_2.4.115.50701-1664922.22.04_amd64.deb",
+        "9a2b4e84fa94e4dc3d2baf4495c14a2ef4e3df4ff3d6a6b544a8204f4f724a92",
+    ),
+    (
+        "pool/main/libd/libdrm-amdgpu/libdrm-amdgpu-amdgpu1_2.4.115.50701-1664922.22.04_amd64.deb",
+        "ea0ffb3e9c27aaaa06c327bb60b85864bf0e3cff1c081bdb1e09d30a88f3716e",
+    ),
+    (
+        "pool/proprietary/o/opencl-legacy-amdgpu-pro/opencl-legacy-amdgpu-pro-icd_23.20-1664987.22.04_amd64.deb",
+        "194bf41a21b40f8305f532818a5d2491dca0f6f0750b3d2b538c54f57dbb2dfd",
+    ),
+)
 VERSION_DIR = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
 DEB_NAME = re.compile(r"^amdgpu-install_[0-9][^/]*_all\.deb$")
 NVIDIA_PACKAGE = re.compile(
@@ -38,6 +79,18 @@ LEGACY_NVIDIA = re.compile(
 )
 LEGACY_NVIDIA_DRIVER = "nvidia:580-server"
 LEGACY_NVIDIA_UTILS = "nvidia-utils-580-server"
+# GCN cards before Vega. Current ROCm OpenCL starts at Vega 10.
+LEGACY_AMD = re.compile(
+    r"\b(?:"
+    r"tonga|hawaii|bonaire|pitcairn|tahiti|cape\s*verde|oland|hainan|"
+    r"polaris|ellesmere|baffin|lexa|iceland|"
+    r"gfx80[0-3]|"
+    r"r[579]\s*[23][0-9]{2}x?|"
+    r"rx\s*[45][0-9]{2}x?|"
+    r"hd\s*7[789][0-9]{2}"
+    r")\b",
+    re.IGNORECASE,
+)
 
 
 class RuntimeInstallError(RuntimeError):
@@ -86,6 +139,26 @@ def amd_runtime_ok(clinfo: str, rocm_smi: str = "") -> bool:
 
 def nvidia_needs_legacy_driver(lspci: str) -> bool:
     return LEGACY_NVIDIA.search(lspci) is not None
+
+
+def amd_needs_legacy_opencl(lspci: str) -> bool:
+    """True when an AMD card is older than the ROCm OpenCL runtime."""
+    for line in lspci.splitlines():
+        lower = line.lower()
+        if "vga compatible controller" not in lower and "3d controller" not in lower and "display controller" not in lower:
+            continue
+        if "amd/ati" not in lower and "advanced micro devices" not in lower:
+            continue
+        if LEGACY_AMD.search(line):
+            return True
+    return False
+
+
+def amd_runtime_ready(lspci: str, clinfo: str, rocm_smi: str = "") -> bool:
+    # rocm-smi can answer on a card the OpenCL runtime still cannot use.
+    if amd_needs_legacy_opencl(lspci):
+        return amd_runtime_ok(clinfo, "")
+    return amd_runtime_ok(clinfo, rocm_smi)
 
 
 def nvidia_utils_package(packages: str) -> str | None:
@@ -147,13 +220,21 @@ def install_runtime(
         if nvidia_needs_legacy_driver(lspci):
             stamp["legacy_driver_tried"] = True
         changed = True
-    if "amd" in vendors and not amd_runtime_ok(run(["clinfo"]), run(["rocm-smi", "--showproductname"])):
-        notes.extend(_install_amd(run, download))
+    if "amd" in vendors and not amd_runtime_ready(
+        lspci,
+        run(["clinfo"]),
+        run(["rocm-smi", "--showproductname"]),
+    ):
+        notes.extend(_install_amd(run, download, legacy=amd_needs_legacy_opencl(lspci)))
         changed = True
     nvidia_ready = "nvidia" not in vendors or nvidia_runtime_ok(
         run(["nvidia-smi", "--query-gpu=index", "--format=csv,noheader"])
     )
-    amd_ready = "amd" not in vendors or amd_runtime_ok(run(["clinfo"]), run(["rocm-smi", "--showproductname"]))
+    amd_ready = "amd" not in vendors or amd_runtime_ready(
+        lspci,
+        run(["clinfo"]),
+        run(["rocm-smi", "--showproductname"]),
+    )
     if nvidia_ready and amd_ready:
         stamp["ready"] = True
         stamp.pop("reboot_requested", None)
@@ -189,8 +270,10 @@ def _install_nvidia(run, *, legacy: bool) -> list[str]:
     return [f"Installed the NVIDIA driver and {package}."]
 
 
-def _install_amd(run, download) -> list[str]:
+def _install_amd(run, download, *, legacy: bool) -> list[str]:
     run(["apt-get", "install", "-y", "clinfo", "ocl-icd-libopencl1"])
+    if legacy:
+        return _install_amd_legacy(run, download)
     if amd_runtime_ok(run(["clinfo"]), run(["rocm-smi", "--showproductname"])):
         return ["The AMD OpenCL runtime is ready."]
     index = download(AMD_INDEX).decode("utf-8", "replace")
@@ -203,6 +286,42 @@ def _install_amd(run, download) -> list[str]:
     run(["amdgpu-install", "-y", "--usecase=opencl", "--no-dkms"])
     run(["usermod", "-aG", "render,video", "ssmf"])
     return [f"Installed the AMD OpenCL runtime from driver package {version}."]
+
+
+def _install_amd_legacy(run, download) -> list[str]:
+    run(["apt-get", "install", "-y", "libdrm-amdgpu1"])
+    AMD_LEGACY_DIR.mkdir(parents=True, exist_ok=True)
+    debs: list[str] = []
+    for relative, digest in LEGACY_AMD_PACKAGES:
+        blob = download(AMD_LEGACY_INDEX + relative)
+        if hashlib.sha256(blob).hexdigest() != digest:
+            raise RuntimeInstallError("The AMD legacy OpenCL package did not match its checksum.")
+        path = AMD_LEGACY_DIR / Path(relative).name
+        path.write_bytes(blob)
+        debs.append(str(path))
+    run(["apt-get", "install", "-y", *debs])
+    _finish_legacy_opencl()
+    run(["ldconfig"])
+    run(["usermod", "-aG", "render,video", "ssmf"])
+    return ["Installed the AMD legacy OpenCL runtime for this Radeon card."]
+
+
+def _finish_legacy_opencl() -> None:
+    """Point the OpenCL loader at the legacy ICD and keep DRM nodes usable."""
+    library = AMD_PRO_LIB / "libamdocl-orca64.so"
+    if library.is_file():
+        LEGACY_ICD.parent.mkdir(parents=True, exist_ok=True)
+        LEGACY_ICD.write_text(str(library) + "\n", encoding="utf-8")
+    drm = AMD_LIB / "libdrm_amdgpu.so.1"
+    link = AMD_LIB / "libdrm_amdgpu.so"
+    if drm.exists() and not link.exists():
+        link.symlink_to(drm.name)
+    if AMD_LIB.is_dir() or AMD_PRO_LIB.is_dir():
+        LEGACY_LDCONFIG.parent.mkdir(parents=True, exist_ok=True)
+        LEGACY_LDCONFIG.write_text(f"{AMD_LIB}\n{AMD_PRO_LIB}\n", encoding="utf-8")
+    for rule in LEGACY_MODESET_RULES:
+        if rule.is_file():
+            rule.unlink()
 
 
 def _load(path: Path) -> dict:
@@ -235,7 +354,7 @@ def _run(argv: list[str]) -> str:
 
 
 def _download(url: str) -> bytes:
-    if not url.startswith(AMD_INDEX):
+    if not url.startswith(AMD_INDEX) and not url.startswith(AMD_LEGACY_INDEX):
         raise RuntimeInstallError("Refusing to download a GPU package from outside the AMD repository.")
     request = urllib.request.Request(url, headers={"User-Agent": "solfleet"})
     with urllib.request.urlopen(request, timeout=120) as response:

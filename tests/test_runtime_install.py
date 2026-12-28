@@ -13,9 +13,14 @@ from solfleet.client_update import (
     ensure_miner_paths,
 )
 from solfleet.config import OrchestratorSettings
+import hashlib
+
+from solfleet import runtime_install
 from solfleet.runtime_install import (
     _run,
+    amd_needs_legacy_opencl,
     amd_runtime_ok,
+    amd_runtime_ready,
     install_runtime,
     newest_amd_version,
     nvidia_runtime_ok,
@@ -43,6 +48,20 @@ def test_runtime_checks_match_the_tools_the_miner_needs():
     assert not amd_runtime_ok("Device Type: CL_DEVICE_TYPE_CPU\nDevice Vendor: GenuineIntel\n", "")
     assert nvidia_utils_package("nvidia-headless-no-dkms-595-server-open\n") == "nvidia-utils-595-server"
     assert newest_amd_version("7.1/\n7.2.4/\n7.2.3/\n") == "7.2.4"
+    tonga = "01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Tonga PRO [Radeon R9 285/380]\n"
+    polaris = "01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Ellesmere [Radeon RX 470/480/570/580]\n"
+    navi = "01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Navi 23 [Radeon RX 6600]\n"
+    vega = "01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Vega 10 XL/XT [Radeon RX Vega 56/64]\n"
+    assert amd_needs_legacy_opencl(tonga)
+    assert amd_needs_legacy_opencl(polaris)
+    assert not amd_needs_legacy_opencl(navi)
+    assert not amd_needs_legacy_opencl(vega)
+    assert not amd_runtime_ready(tonga, "", "GPU[0] : Card series: Tonga\n")
+    assert amd_runtime_ready(
+        tonga,
+        "Device Type: CL_DEVICE_TYPE_GPU\nDevice Vendor: Advanced Micro Devices, Inc.\n",
+        "",
+    )
 
 
 def test_missing_nvidia_runtime_installs_the_driver_and_reboots_once(tmp_path):
@@ -156,6 +175,68 @@ def test_pascal_card_retries_the_580_driver_after_the_first_reboot(tmp_path):
     assert any("still unavailable" in note for note in notes)
 
 
+def test_r9_380_gets_the_legacy_amd_opencl_runtime(tmp_path, monkeypatch):
+    blob = b"legacy-deb"
+    digest = hashlib.sha256(blob).hexdigest()
+    monkeypatch.setattr(
+        runtime_install,
+        "LEGACY_AMD_PACKAGES",
+        tuple((relative, digest) for relative, _digest in runtime_install.LEGACY_AMD_PACKAGES),
+    )
+    monkeypatch.setattr(runtime_install, "AMD_LEGACY_DIR", tmp_path / "debs")
+    calls = []
+    downloaded = []
+
+    def run(argv):
+        calls.append(argv)
+        return ""
+
+    def download(url):
+        downloaded.append(url)
+        return blob
+
+    notes = install_runtime(
+        lspci="01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Tonga PRO [Radeon R9 285/380]\n",
+        run=run,
+        download=download,
+        stamp_path=tmp_path / "stamp.json",
+        reboot=False,
+    )
+    assert ["apt-get", "install", "-y", "libdrm-amdgpu1"] in calls
+    assert any(call[:3] == ["apt-get", "install", "-y"] and any(part.endswith("opencl-legacy-amdgpu-pro-icd_23.20-1664987.22.04_amd64.deb") for part in call) for call in calls)
+    assert ["amdgpu-install", "-y", "--usecase=opencl", "--no-dkms"] not in calls
+    assert downloaded
+    assert all(url.startswith(runtime_install.AMD_LEGACY_INDEX) for url in downloaded)
+    assert any("legacy OpenCL" in note for note in notes)
+
+
+def test_rx_6600_still_gets_the_rocm_opencl_runtime(tmp_path):
+    calls = []
+    downloaded = []
+
+    def run(argv):
+        calls.append(argv)
+        return ""
+
+    def download(url):
+        downloaded.append(url)
+        if url == runtime_install.AMD_INDEX:
+            return b"7.2.4/\n"
+        if url.endswith("/ubuntu/noble/"):
+            return b"amdgpu-install_7.2.4.60204-1_all.deb\n"
+        return b"deb"
+
+    install_runtime(
+        lspci="01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Navi 23 [Radeon RX 6600]\n",
+        run=run,
+        download=download,
+        stamp_path=tmp_path / "stamp.json",
+        reboot=False,
+    )
+    assert ["amdgpu-install", "-y", "--usecase=opencl", "--no-dkms"] in calls
+    assert all(not url.startswith(runtime_install.AMD_LEGACY_INDEX) for url in downloaded)
+
+
 def test_ready_runtime_is_left_alone(tmp_path):
     calls = []
 
@@ -217,7 +298,7 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     version = apply_update_bundle(build_update_bundle(), root=root)
-    assert version == "0.2.56"
+    assert version == "0.2.57"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "usr/local/sbin/solfleet-tune-randomx").is_file()
     assert (root / "usr/local/sbin/solfleet-ignore-lid").is_file()
