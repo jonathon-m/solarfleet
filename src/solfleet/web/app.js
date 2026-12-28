@@ -257,14 +257,15 @@ function logLines(row) {
   return (row.lines || []).join("\n");
 }
 
+function logSetCopyText(set) {
+  const title = set.querySelector(".miner-log-title");
+  const pre = set.querySelector("pre");
+  const name = title ? title.textContent : "Miner";
+  return name + "\n" + (pre ? pre.textContent : "");
+}
+
 function logCopyText(panel) {
-  const blocks = [];
-  for (const pre of panel.querySelectorAll("pre")) {
-    const title = pre.previousElementSibling;
-    const name = title && title.classList.contains("miner-log-title") ? title.textContent : "Miner";
-    blocks.push(name + "\n" + pre.textContent);
-  }
-  return blocks.join("\n\n");
+  return [...panel.querySelectorAll(".miner-log-set")].map(logSetCopyText).join("\n\n");
 }
 
 async function copyText(text) {
@@ -284,16 +285,15 @@ async function copyText(text) {
 }
 
 function syncMinerLog(panel, logs) {
-  const pres = [...panel.querySelectorAll("pre")];
-  if (pres.length !== logs.length) return false;
+  const sets = [...panel.querySelectorAll(".miner-log-set")];
+  if (sets.length !== logs.length) return false;
   logs.forEach((row, index) => {
-    const pre = pres[index];
-    const title = pre.previousElementSibling;
-    if (title && title.classList.contains("miner-log-title")) {
-      title.textContent = row.coin_name || row.coin || "Miner";
-    }
+    const set = sets[index];
+    const title = set.querySelector(".miner-log-title");
+    const pre = set.querySelector("pre");
+    if (title) title.textContent = row.coin_name || row.coin || "Miner";
     const next = logLines(row);
-    if (pre.textContent !== next) pre.textContent = next;
+    if (pre && pre.textContent !== next) pre.textContent = next;
   });
   return true;
 }
@@ -388,12 +388,22 @@ function renderMachine(machine, openLogs) {
     copy.textContent = "Copy logs";
     panel.append(note, copy);
     for (const row of logs) {
+      const set = document.createElement("div");
+      set.className = "miner-log-set";
+      const head = document.createElement("div");
+      head.className = "miner-log-head";
       const title = document.createElement("p");
       title.className = "miner-log-title";
       title.textContent = row.coin_name || row.coin || "Miner";
+      const one = document.createElement("button");
+      one.type = "button";
+      one.dataset.copyLog = "true";
+      one.textContent = "Copy";
+      head.append(title, one);
       const pre = document.createElement("pre");
       pre.textContent = logLines(row);
-      panel.append(title, pre);
+      set.append(head, pre);
+      panel.append(set);
     }
     const saved = openLogs && openLogs.get(machine.machine_id);
     if (saved) {
@@ -724,6 +734,21 @@ $("policy").addEventListener("submit", async (event) => {
 });
 
 $("machines").addEventListener("click", async (event) => {
+  const copyOne = event.target.closest("button[data-copy-log]");
+  if (copyOne) {
+    const set = copyOne.closest(".miner-log-set");
+    if (!set) return;
+    try {
+      await copyText(logSetCopyText(set));
+      copyOne.textContent = "Copied";
+      window.setTimeout(() => {
+        if (copyOne.isConnected) copyOne.textContent = "Copy";
+      }, 1500);
+    } catch (error) {
+      setNotice(error.message || "Could not copy the miner log.");
+    }
+    return;
+  }
   const copy = event.target.closest("button[data-copy-logs]");
   if (copy) {
     const panel = copy.closest("details.miner-log");
