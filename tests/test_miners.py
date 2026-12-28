@@ -58,6 +58,13 @@ def test_srbminer_399_stats_table_is_the_reported_rate():
     share = "[2026-12-22 06:19:45] ---------------------------------------------------------------------------------- Share stats [0.00% / 0.00%]"
     assert parse_hashrate(share) is None
     assert waiting_detail("", share) == "SRBMiner is running. The share-stats line is not a hashrate."
+    footer = "[0 days 00:00:10]----------------------------------------------------------[ver. 0.52.3]"
+    assert waiting_detail("", footer) == "Waiting for the miner to report a rate."
+    assert waiting_detail("", "[22:45:08] Start mining") == "Waiting for the miner to report a rate."
+    assert waiting_detail("", "10s:                            n/a MH/s Power:     54.8W            Accepted:        -") == (
+        "Waiting for the miner to report a rate."
+    )
+    assert waiting_detail("OpenCL device failed.", footer) == "OpenCL device failed."
 
 
 def test_srbminer_asks_for_a_short_hashrate_report():

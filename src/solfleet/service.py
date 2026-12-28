@@ -26,7 +26,7 @@ from solfleet.provisioning import (
     restore_profile,
     update_profile,
 )
-from solfleet.miners import ZANO_NOT_MINING, wildrig_zano_without_share, zano_rate_is_real
+from solfleet.miners import ZANO_NOT_MINING, routine_miner_line, wildrig_zano_without_share, zano_rate_is_real
 from solfleet.selection import select_workloads
 from solfleet.wol import canonical_mac, send_magic_packet
 
@@ -438,7 +438,7 @@ class FleetService:
             ]
             temps = payload.get("temps") or {"cpu_c": None, "gpus": []}
             simulated = bool(payload.get("simulated"))
-            error = _plain_rate_error(payload.get("error"))
+            error = _plain_rate_error(payload.get("error"), logs)
             healthy = bool(payload.get("controller_healthy", True))
             state = payload.get("state") or "idle"
             if not online:
@@ -1162,15 +1162,27 @@ def _plain_workload(item: object) -> object:
     detail = item.get("detail")
     if isinstance(detail, str) and "share stats" in detail.lower():
         return {**item, "detail": "SRBMiner is running. The share-stats line is not a hashrate."}
+    if isinstance(detail, str) and routine_miner_line(detail):
+        return {**item, "detail": "Waiting for the miner to report a rate."}
     return item
 
 
-def _plain_rate_error(error: object) -> object:
-    if not isinstance(error, str) or "share stats" not in error.lower():
+def _plain_rate_error(error: object, logs: object = None) -> object:
+    if not isinstance(error, str):
         return error
-    head = error.split("[", 1)[0].strip()
-    note = "SRBMiner is running. The share-stats line is not a hashrate."
-    return f"{head} {note}" if head else note
+    if "share stats" in error.lower():
+        head = error.split("[", 1)[0].strip()
+        note = "SRBMiner is running. The share-stats line is not a hashrate."
+        return f"{head} {note}" if head else note
+    marker = " has not reported a rate. "
+    if marker not in error:
+        return error
+    head, detail = error.split(marker, 1)
+    if not routine_miner_line(detail.strip()):
+        return error
+    if head == "Zano" and wildrig_zano_without_share(logs):
+        return ZANO_NOT_MINING
+    return f"{head} has not reported a rate yet."
 
 
 def _missing_rate_reason(workloads: list, controller_version: object) -> str | None:

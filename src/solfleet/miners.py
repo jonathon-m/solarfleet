@@ -29,6 +29,17 @@ SRB_TABLE = re.compile(
     re.IGNORECASE,
 )
 MINER_LOG = re.compile(r"^\[\d{4}-\d{2}-\d{2} ")
+# WildRig Multi stamps lines with a clock, then prints a stats table and an uptime footer.
+WILDRIG_LOG = re.compile(
+    r"^(?:"
+    r"\[\d{2}:\d{2}:\d{2}\]"
+    r"|\[0 days "
+    r"|#+|\* ABOUT:"
+    r"|ID Name\b"
+    r"|#\d+\s"
+    r"|(?:10s|60s|15m):"
+    r")"
+)
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 # 2Miners shows the rig name only up to 32 characters.
 RIG_ID_MAX = 32
@@ -350,7 +361,14 @@ def _wildrig_zano_not_mining(miner: ManagedMiner) -> bool:
         return False
     if miner.hashrate is not None and not zano_rate_is_real(miner.hashrate, miner.unit):
         return True
-    return miner.saw_rate_line and miner.shares_accepted < 1
+    return miner.shares_accepted < 1 and (miner.saw_rate_line or miner.saw_accepted)
+
+
+def routine_miner_line(line: str) -> bool:
+    """True when a miner line is progress output, not a reason the rate is missing."""
+    if not line or MINER_LOG.match(line) or WILDRIG_LOG.match(line):
+        return True
+    return not (set(line) - {"-", " ", "=", "#"})
 
 
 def waiting_detail(problem: str, last_line: str) -> str:
@@ -359,7 +377,7 @@ def waiting_detail(problem: str, last_line: str) -> str:
     lowered = last_line.lower()
     if "share stats" in lowered:
         return "SRBMiner is running. The share-stats line is not a hashrate."
-    if last_line and not MINER_LOG.match(last_line) and set(last_line) - {"-", " "}:
+    if last_line and not routine_miner_line(last_line):
         return last_line
     return "Waiting for the miner to report a rate."
 
@@ -373,6 +391,7 @@ class ManagedMiner:
         self.hashrate_source = "estimate"
         self.shares_accepted = 0
         self.saw_rate_line = False
+        self.saw_accepted = False
         self.crashed = False
         self.failure: str | None = None
         self._last_line = ""
@@ -434,6 +453,7 @@ class ManagedMiner:
                 accepted = parse_wildrig_accepted(text)
                 if accepted is not None:
                     self.shares_accepted = accepted
+                    self.saw_accepted = True
                 parsed = parse_hashrate(text)
                 if parsed is None:
                     continue

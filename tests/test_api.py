@@ -371,6 +371,50 @@ def test_share_stats_line_is_not_shown_as_the_ravencoin_rate(tmp_path):
     assert "Share stats" not in (card["workloads"][0].get("detail") or "")
 
 
+def test_wildrig_footer_is_not_shown_as_the_zano_error(tmp_path):
+    service = _app(tmp_path)[1]
+    service.register("rig-a", name="A", nominal_watts=200, origin="client")
+    service.machines["rig-a"].last_seen = utcnow()
+    footer = "[0 days 00:00:10]----------------------------------------------------------[ver. 0.52.3]"
+    service.ingest_status(
+        "rig-a",
+        {
+            "machine_id": "rig-a",
+            "name": "A",
+            "state": "mining",
+            "controller_version": "0.2.71",
+            "controller_healthy": True,
+            "error": f"Zano has not reported a rate. {footer}",
+            "miner_logs": [
+                {
+                    "coin": "ZANO",
+                    "coin_name": "Zano",
+                    "lines": [
+                        "* ABOUT:    WildRig/0.52.3",
+                        "10s:                            n/a MH/s Power:     54.8W            Accepted:        -",
+                        footer,
+                    ],
+                }
+            ],
+            "workloads": [
+                {
+                    "coin": "ZANO",
+                    "coin_name": "Zano",
+                    "algorithm": "progpow_zano",
+                    "device": "amd",
+                    "hashrate": None,
+                    "source": "unreported",
+                    "detail": footer,
+                }
+            ],
+        },
+    )
+    card = service.overview()["machines"][0]
+    assert footer not in (card["error"] or "")
+    assert card["error"] == "The GPU is not mining Zano. The pool has accepted no shares."
+    assert footer not in (card["workloads"][0].get("detail") or "")
+
+
 def test_mining_off_shuts_the_machine_down_even_if_the_old_option_is_false(tmp_path):
     app, service = _app(tmp_path, idle_before_shutdown_seconds=30)
     service.register("rig-a", name="A", nominal_watts=100, origin="client")
