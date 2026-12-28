@@ -2,3 +2,4 @@ ssmf ALL=(root) NOPASSWD: /usr/local/sbin/solfleet-shutdown
 ssmf ALL=(root) NOPASSWD: /usr/local/sbin/solfleet-reboot
 ssmf ALL=(root) NOPASSWD: /usr/local/sbin/solfleet-client-update
 ssmf ALL=(root) NOPASSWD: /usr/local/sbin/solfleet-randomx-recover
+ssmf ALL=(root) NOPASSWD: /usr/local/sbin/solfleet-wifi

@@ -315,7 +315,7 @@ function renderMachine(machine, openLogs) {
   const badges = [machine.presence];
   if (machine.projected) badges.push("projected");
   if (machine.simulated) badges.push("simulated");
-  if (machine.link === "wifi") badges.push("wifi");
+  if (machine.link === "wifi" || machine.link === "wired") badges.push(machine.link);
   if (machine.shutdown_requested) badges.push("shutdown");
   if (machine.reboot_requested) badges.push("reboot");
   const installLines = installMessages(machine.installs);
@@ -359,7 +359,7 @@ function renderMachine(machine, openLogs) {
   if (machine.presence !== "mining" && ready.length) {
     const would = document.createElement("p");
     would.className = "hardware";
-    would.textContent = machine.presence === "offline"
+    would.textContent = machine.presence === "offline" && machine.link !== "wifi"
       ? "Would run after it wakes, if mining is permitted"
       : "Would run when mining is permitted";
     card.append(would);
@@ -434,7 +434,7 @@ function renderMachine(machine, openLogs) {
       ["deny", "Hold"],
     ]],
     ["power", "Power", [
-      ["wake", "Wake"],
+      ...(machine.link === "wifi" ? [] : [["wake", "Wake"]]),
       ["reboot", "Reboot"],
       ["shutdown", "Shut down"],
     ]],
@@ -636,6 +636,7 @@ function render(data) {
     form.cpu_enabled.checked = setup.cpu_enabled;
     form.gpu_enabled.checked = setup.gpu_enabled;
     form.allow_concurrent_cpu_gpu.checked = setup.allow_concurrent_cpu_gpu;
+    form.wifi_ssid.value = setup.wifi_ssid || "";
     const names = { XMR: "Monero", RVN: "Ravencoin", ZANO: "Zano" };
     const set = Object.entries(setup.wallets_set || []).filter(([, on]) => on).map(([coin]) => names[coin] || coin);
     $("wallet-state").textContent = set.length ? "Saved in the app: " + set.join(", ") + "." : "No wallets saved yet.";
@@ -684,12 +685,15 @@ $("client-setup").addEventListener("submit", async (event) => {
     cpu_enabled: form.cpu_enabled.checked,
     gpu_enabled: form.gpu_enabled.checked,
     allow_concurrent_cpu_gpu: form.allow_concurrent_cpu_gpu.checked,
+    wifi_ssid: form.wifi_ssid.value.trim(),
   };
+  if (form.wifi_password.value) body.wifi_password = form.wifi_password.value;
   try {
     await api("api/client-setup", body);
     form.wallet_xmr.value = "";
     form.wallet_rvn.value = "";
     form.wallet_zano.value = "";
+    form.wifi_password.value = "";
     setupReady = false;
     await refresh();
   } catch (error) {

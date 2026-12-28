@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 from solfleet.miners import POOL_RE, WALLET_RE, ZANO_WALLET_RE
+from solfleet.wifi import usable_wifi
 
 COINS = ("XMR", "RVN", "ZANO")
 COIN_NAMES = {"XMR": "Monero", "RVN": "Ravencoin", "ZANO": "Zano"}
@@ -148,7 +149,19 @@ def assign_config(settings, devices: dict) -> dict:
         "poll_interval_seconds": float(settings.client_poll_seconds),
         "missing_wallets": missing_wallet,
         "missing_pools": missing_pool,
+        "wifi": _wifi_config(settings),
     }
+
+
+def _wifi_config(settings) -> dict | None:
+    try:
+        parsed = usable_wifi(getattr(settings, "wifi_ssid", ""), getattr(settings, "wifi_password", ""))
+    except ValueError:
+        return None
+    if parsed is None:
+        return None
+    ssid, password = parsed
+    return {"ssid": ssid, "password": password}
 
 
 def describe_setup(settings, devices: dict | None) -> dict:
@@ -204,6 +217,8 @@ def public_client_setup(settings) -> dict:
         "cpu_enabled": bool(settings.cpu_enabled),
         "gpu_enabled": bool(settings.gpu_enabled),
         "client_poll_seconds": float(settings.client_poll_seconds),
+        "wifi_ssid": str(getattr(settings, "wifi_ssid", "") or ""),
+        "wifi_set": bool(str(getattr(settings, "wifi_ssid", "") or "").strip()),
     }
 
 
@@ -236,6 +251,8 @@ def profile_from_settings(settings) -> dict:
         "cpu_enabled": bool(settings.cpu_enabled),
         "gpu_enabled": bool(settings.gpu_enabled),
         "client_poll_seconds": float(settings.client_poll_seconds),
+        "wifi_ssid": str(getattr(settings, "wifi_ssid", "") or ""),
+        "wifi_password": str(getattr(settings, "wifi_password", "") or ""),
     }
 
 
@@ -250,7 +267,12 @@ def restore_profile(settings, profile: dict) -> None:
         for coin, pool in DEFAULT_POOLS.items():
             merged.setdefault(coin, pool)
         settings.pools = replace_previous_xmr_pool(merged)
-    update_profile(settings, {key: value for key, value in profile.items() if key not in {"wallets", "pools"}})
+    update_profile(
+        settings,
+        {key: value for key, value in profile.items() if key not in {"wallets", "pools"}},
+    )
+    if "wifi_password" in profile and isinstance(profile.get("wifi_password"), str):
+        settings.wifi_password = profile["wifi_password"]
 
 
 def update_profile(settings, data: dict) -> None:
@@ -295,6 +317,23 @@ def update_profile(settings, data: dict) -> None:
         settings.cpu_enabled = bool(data["cpu_enabled"])
     if "gpu_enabled" in data:
         settings.gpu_enabled = bool(data["gpu_enabled"])
+    if "wifi_ssid" in data or "wifi_password" in data:
+        ssid = data["wifi_ssid"] if "wifi_ssid" in data else getattr(settings, "wifi_ssid", "")
+        if not isinstance(ssid, str):
+            raise ValueError("The Wi-Fi network name must be text.")
+        if not ssid.strip():
+            settings.wifi_ssid = ""
+            settings.wifi_password = ""
+        else:
+            incoming = data.get("wifi_password")
+            if isinstance(incoming, str) and incoming:
+                password = incoming
+            else:
+                password = getattr(settings, "wifi_password", "") or ""
+            parsed = usable_wifi(ssid, password)
+            if parsed is None:
+                raise ValueError("The Wi-Fi network name must be 1 to 32 characters.")
+            settings.wifi_ssid, settings.wifi_password = parsed
 
 
 def load_applied_file(secrets_file: str | None) -> dict:

@@ -231,6 +231,8 @@ class FleetService:
 
     def wake(self, machine_id: str) -> None:
         machine = self._require(machine_id)
+        if machine.link == "wifi":
+            raise ValueError("This machine is on Wi-Fi, so Wake-on-LAN is not used.")
         if not machine.mac:
             raise ValueError("This machine has no MAC address, so it cannot be woken.")
         self._begin_wake(machine, time.monotonic(), operator=True)
@@ -680,7 +682,7 @@ class FleetService:
                 ):
                     self._wol_gave_up.discard(machine_id)
                 continue
-            if not machine.wake_on_permit or not machine.mac:
+            if machine.link == "wifi" or not machine.wake_on_permit or not machine.mac:
                 continue
             if not (self._wants(machine) and machine_id in self._fitting_ids()):
                 continue
@@ -987,6 +989,12 @@ class FleetService:
                 restore_profile(self.settings, profile)
             except ValueError:
                 self.log("Saved client setup was ignored because it was not usable.", "error")
+        saved_wifi = raw.get("wifi")
+        if isinstance(saved_wifi, dict) and not str(getattr(self.settings, "wifi_ssid", "") or "").strip():
+            try:
+                restore_profile(self.settings, saved_wifi)
+            except ValueError:
+                self.log("Saved Wi-Fi was ignored because it was not usable.", "error")
         removed = raw.get("removed")
         if isinstance(removed, list):
             self.removed = {
@@ -1011,6 +1019,8 @@ class FleetService:
                 origin=row.get("origin") if row.get("origin") in {"client", "demo"} else "client",
                 update_requested=row.get("update_requested") is True,
             )
+            if row.get("link") in {"wired", "wifi"}:
+                self.machines[machine_id].link = row["link"]
             if self.machines[machine_id].update_requested:
                 self.machines[machine_id].update_requested_at = time.monotonic()
             self.removed.discard(machine_id)
@@ -1035,6 +1045,7 @@ class FleetService:
                     "wake_on_permit": machine.wake_on_permit,
                     "origin": machine.origin,
                     "update_requested": machine.update_requested,
+                    "link": machine.link,
                 }
             )
         path.write_text(

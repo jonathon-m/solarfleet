@@ -51,6 +51,8 @@ class OrchestratorSettings:
     cpu_enabled: bool = True
     gpu_enabled: bool = True
     client_poll_seconds: float = 15
+    wifi_ssid: str = ""
+    wifi_password: str = ""
 
     @classmethod
     def from_mapping(cls, data: dict) -> OrchestratorSettings:
@@ -87,6 +89,8 @@ class ClientSettings:
     miner_binaries: dict[str, str] = field(default_factory=dict)
     mac: str | None = None
     secrets_file: str | None = None
+    wifi_ssid: str = ""
+    wifi_password: str = ""
 
     @classmethod
     def from_file(cls, path: Path) -> ClientSettings:
@@ -103,6 +107,10 @@ class ClientSettings:
                 data["wallets"] = secrets["wallets"]
             if isinstance(secrets.get("pools"), dict):
                 data["pools"] = secrets["pools"]
+            if isinstance(secrets.get("wifi_ssid"), str):
+                data["wifi_ssid"] = secrets["wifi_ssid"]
+            if isinstance(secrets.get("wifi_password"), str):
+                data["wifi_password"] = secrets["wifi_password"]
             data.update(load_applied_file(str(secrets_path)))
         miners = data.pop("miners", None)
         if isinstance(miners, dict):

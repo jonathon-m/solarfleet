@@ -172,7 +172,7 @@ def _snapshot_package(dest: Path) -> None:
             [
                 "[project]",
                 'name = "solfleet"',
-                'version = "0.2.55"',
+                'version = "0.2.56"',
                 'description = "Solar-surplus mining fleet controller"',
                 'requires-python = ">=3.11"',
                 "dependencies = [",
@@ -261,6 +261,35 @@ def parse_authorized_keys(text: str) -> list[str]:
     return keys
 
 
+def _wifi_network(ssid: str, password: str) -> dict | None:
+    from solfleet.wifi import usable_wifi
+
+    try:
+        parsed = usable_wifi(ssid, password)
+    except ValueError:
+        return None
+    if parsed is None:
+        return None
+    name, secret = parsed
+    access: dict = {}
+    if secret:
+        access["password"] = secret
+    return {
+        "version": 2,
+        "renderer": "NetworkManager",
+        "ethernets": {
+            "all-ethernet": {"match": {"name": "e*"}, "dhcp4": True},
+        },
+        "wifis": {
+            "all-wifi": {
+                "match": {"name": "wl*"},
+                "dhcp4": True,
+                "access-points": {name: access},
+            }
+        },
+    }
+
+
 def _late_commands(install_url: str | None) -> list[str]:
     if not install_url:
         return ["bash -c 'mkdir -p /target/root && echo provision-from-payload > /target/root/SOLFLEET_NEXT.txt'"]
@@ -338,6 +367,29 @@ def store_plan_zip(dest: Path, blob: bytes) -> None:
     path.chmod(0o600)
 
 
+def stored_wifi_fingerprint(state_file: str, install_id: str) -> str | None:
+    if MACHINE_ID.fullmatch(install_id) is None:
+        return None
+    directory = (installs_dir(state_file) / install_id).resolve()
+    path = (directory / "wifi.sha256").resolve()
+    if path.parent != directory or not path.is_file():
+        return None
+    return path.read_text(encoding="utf-8").strip() or None
+
+
+def store_wifi_fingerprint(dest: Path, ssid: str, password: str) -> None:
+    from solfleet.wifi import usable_wifi, wifi_fingerprint
+
+    try:
+        parsed = usable_wifi(ssid, password)
+    except ValueError:
+        parsed = None
+    name, secret = parsed if parsed else ("", "")
+    path = dest / "wifi.sha256"
+    path.write_text(wifi_fingerprint(name, secret) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+
+
 def stored_payload_version(state_file: str, install_id: str) -> str | None:
     if MACHINE_ID.fullmatch(install_id) is None:
         return None
@@ -392,6 +444,8 @@ def build_plan(
     nominal_watts: float,
     ssh_public_key: str | None = None,
     install_url: str | None = None,
+    wifi_ssid: str = "",
+    wifi_password: str = "",
 ) -> Path:
     if MACHINE_ID.fullmatch(machine_id) is None:
         raise ValueError("Machine id must be a short lowercase name.")
@@ -457,11 +511,16 @@ def build_plan(
                 "pciutils",
                 "curl",
                 "ca-certificates",
+                "wpasupplicant",
             ],
             "late-commands": _late_commands(install_url),
             "shutdown": "reboot",
         }
     }
+    wifi = _wifi_network(wifi_ssid, wifi_password)
+    if wifi is not None:
+        user_data["autoinstall"]["network"] = wifi
+        user_data["autoinstall"]["packages"].append("network-manager")
     _write(
         out / "user-data",
         "#cloud-config\n" + yaml.safe_dump(user_data, sort_keys=False),
@@ -512,6 +571,7 @@ def build_plan(
         ("solfleet-client-update", 0o755),
         ("solfleet-tune-randomx", 0o755),
         ("solfleet-ignore-lid", 0o755),
+        ("solfleet-wifi", 0o755),
         ("solfleet-runtime.service", 0o644),
         ("solfleet-update.service", 0o644),
         ("solfleet-wol.service", 0o644),

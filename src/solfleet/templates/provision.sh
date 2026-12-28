@@ -22,7 +22,7 @@ usermod -aG render,video ssmf || true
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y python3 python3-venv python3-pip ethtool pciutils curl ca-certificates openssh-server
+apt-get install -y python3 python3-venv python3-pip ethtool pciutils curl ca-certificates openssh-server wpasupplicant
 
 install -d -m 0755 /opt/solfleet-src /opt/solfleet
 cp -a "${APP}/." /opt/solfleet-src/
@@ -52,6 +52,7 @@ install -m 0755 "${ROOT}/solfleet-install-runtime" /usr/local/sbin/solfleet-inst
 install -m 0755 "${ROOT}/solfleet-client-update" /usr/local/sbin/solfleet-client-update
 install -m 0755 "${ROOT}/solfleet-tune-randomx" /usr/local/sbin/solfleet-tune-randomx
 install -m 0755 "${ROOT}/solfleet-ignore-lid" /usr/local/sbin/solfleet-ignore-lid
+install -m 0755 "${ROOT}/solfleet-wifi" /usr/local/sbin/solfleet-wifi
 install -m 0440 "${ROOT}/sudoers" /etc/sudoers.d/solfleet
 install -m 0644 "${ROOT}/solfleet-miner.service" /etc/systemd/system/solfleet-miner.service
 install -m 0644 "${ROOT}/solfleet-miners.service" /etc/systemd/system/solfleet-miners.service

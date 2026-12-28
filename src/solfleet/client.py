@@ -25,6 +25,7 @@ from solfleet.miners import MinerSupervisor, argv_for, waiting_detail
 from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.provisioning import apply_client_setup
+from solfleet.wifi import ensure_client_wifi, push_from_config
 from solfleet.randomx_pages import pages_failed
 from solfleet.selection import select_workloads
 
@@ -241,6 +242,10 @@ class Controller:
                 note = None
             if note:
                 logger.info(note)
+            try:
+                push_from_config(self.settings, payload)
+            except ValueError:
+                logger.warning("orchestrator Wi-Fi setup was rejected")
             if isinstance(payload, dict):
                 self._maybe_update(payload)
                 if payload.get("reboot_requested") is True and self.settings.allow_remote_shutdown:
@@ -253,6 +258,8 @@ class Controller:
                     return "reboot"
                 if payload.get("reboot_requested") is True:
                     self.last_error = "Reboot was requested. This controller is not configured to reboot."
+        if not self.settings.simulate and not self.settings.fixture:
+            ensure_client_wifi(self.settings)
 
         if self.inventory is None:
             self.supervisor.stop_all()

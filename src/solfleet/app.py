@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from solfleet import __version__
 from solfleet.client_update import build_update_bundle
 from solfleet.config import OrchestratorSettings
+from solfleet.wifi import wifi_fingerprint
 from solfleet.flash import (
     DEFAULT_ADMIN_USER,
     advertise_url,
@@ -34,6 +35,8 @@ from solfleet.flash import (
     stored_admin_user,
     stored_payload_version,
     stored_plan_zip,
+    stored_wifi_fingerprint,
+    store_wifi_fingerprint,
 )
 from solfleet.service import FleetService
 from solfleet.wol import canonical_mac
@@ -85,6 +88,8 @@ class ClientSetupIn(BaseModel):
     cpu_enabled: bool | None = None
     gpu_enabled: bool | None = None
     client_poll_seconds: float | None = None
+    wifi_ssid: str | None = None
+    wifi_password: str | None = None
 
 
 def _authorized(request: Request, settings: OrchestratorSettings) -> bool:
@@ -291,6 +296,8 @@ def create_app(
             and install_file(settings.state_file, body.machine_id, "user-data") is not None
             and stored_admin_user(settings.state_file, body.machine_id) == wanted_user
             and stored_payload_version(settings.state_file, body.machine_id) == __version__
+            and stored_wifi_fingerprint(settings.state_file, body.machine_id)
+            == wifi_fingerprint(settings.wifi_ssid or "", settings.wifi_password or "")
         ):
             fleet.allow_rejoin(body.machine_id)
             return stored.read_bytes(), orchestrator_url, install_url
@@ -321,12 +328,15 @@ def create_app(
                     token=settings.token,
                     nominal_watts=float(body.nominal_watts),
                     install_url=install_url,
+                    wifi_ssid=settings.wifi_ssid,
+                    wifi_password=settings.wifi_password,
                 )
                 root = installs_dir(settings.state_file)
                 root.mkdir(parents=True, exist_ok=True)
                 root.chmod(0o700)
                 dest = root / body.machine_id
                 publish_install(out, dest)
+                store_wifi_fingerprint(dest, settings.wifi_ssid, settings.wifi_password)
                 blob = archive_directory(out)
                 store_plan_zip(dest, blob)
                 return blob

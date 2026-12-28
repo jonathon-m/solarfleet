@@ -91,7 +91,16 @@ def forget_saved_client_profile(state_path: Path) -> None:
         return
     if not isinstance(raw, dict) or "client_profile" not in raw:
         return
+    profile = raw.get("client_profile")
+    kept = {}
+    if isinstance(profile, dict):
+        for key in ("wifi_ssid", "wifi_password"):
+            value = profile.get(key)
+            if isinstance(value, str) and value:
+                kept[key] = value
     raw.pop("client_profile", None)
+    if kept:
+        raw["wifi"] = kept
     state_path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
     state_path.chmod(0o600)
 

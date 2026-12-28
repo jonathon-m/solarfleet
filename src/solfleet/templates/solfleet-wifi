@@ -1,0 +1,4 @@
+#!/bin/bash
+# Save the fleet Wi-Fi network and join it when no Ethernet cable is up.
+set -euo pipefail
+exec /opt/solfleet/venv/bin/python -m solfleet.wifi "$@"
