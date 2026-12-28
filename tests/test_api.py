@@ -2,6 +2,8 @@ import io
 import json
 import tarfile
 import zipfile
+
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
@@ -191,6 +193,44 @@ def test_update_button_asks_an_old_controller_to_update(tmp_path):
         "controller_version": __version__,
     })
     assert service.permission_document("rig-a")["update_requested"] is False
+
+
+def test_zano_rates_are_shown_in_khs_so_miners_can_be_added(tmp_path):
+    _app_tuple = _app(tmp_path)
+    service = _app_tuple[1]
+    service.ingest_status("rig-wild", {
+        "machine_id": "rig-wild",
+        "name": "Wild",
+        "state": "mining",
+        "workloads": [{
+            "coin": "ZANO",
+            "coin_name": "Zano",
+            "hashrate": 0.00000812,
+            "unit": "TH/s",
+            "source": "miner",
+            "device": "gpu",
+        }],
+    })
+    service.ingest_status("rig-srb", {
+        "machine_id": "rig-srb",
+        "name": "Srb",
+        "state": "mining",
+        "workloads": [{
+            "coin": "ZANO",
+            "coin_name": "Zano",
+            "hashrate": 8.12,
+            "unit": "MH/s",
+            "source": "miner",
+            "device": "gpu",
+        }],
+    })
+    cards = {item["machine_id"]: item for item in service.overview()["machines"]}
+    wild = cards["rig-wild"]["workloads"][0]
+    srb = cards["rig-srb"]["workloads"][0]
+    assert wild["unit"] == "kH/s"
+    assert wild["hashrate"] == pytest.approx(8120)
+    assert srb["unit"] == "kH/s"
+    assert srb["hashrate"] == pytest.approx(8120)
 
 
 def test_a_current_controller_is_not_left_updating(tmp_path):

@@ -37,7 +37,10 @@ logger = logging.getLogger("solfleet.orchestrator")
 MACHINE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 EARN_WINDOW_SECONDS = 24 * 3600
 EARN_MAX_GAP_SECONDS = 5
-HASH_SCALE = {"H/s": 1.0, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9}
+HASH_SCALE = {"H/s": 1.0, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9, "TH/s": 1e12}
+# WildRig reports Zano in TH/s. SRBMiner reports it in MH/s. The dashboard
+# adds rates only when the coin and the unit match, so Zano is shown in kH/s.
+ZANO_KH = {"H/s": 0.001, "kH/s": 1.0, "MH/s": 1e3, "GH/s": 1e6, "TH/s": 1e9}
 
 
 @dataclass
@@ -427,7 +430,7 @@ class FleetService:
             summary = payload.get("selection_summary") or "No workload reported."
             notes = payload.get("selection_notes") or []
             installs = payload.get("installs") if isinstance(payload.get("installs"), dict) else {}
-            workloads = [_plain_workload(item) for item in (payload.get("workloads") or [])]
+            workloads = [_zano_khs(_plain_workload(item)) for item in (payload.get("workloads") or [])]
             temps = payload.get("temps") or {"cpu_c": None, "gpus": []}
             simulated = bool(payload.get("simulated"))
             error = _plain_rate_error(payload.get("error"))
@@ -1114,6 +1117,17 @@ def _plain_miner_logs(value: object) -> list[dict]:
             }
         )
     return rows
+
+
+def _zano_khs(item: object) -> object:
+    """Show a Zano rate in kH/s so WildRig and SRBMiner can be added together."""
+    if not isinstance(item, dict) or item.get("coin") != "ZANO":
+        return item
+    rate = item.get("hashrate")
+    scale = ZANO_KH.get(str(item.get("unit") or ""))
+    if scale is None or not isinstance(rate, (int, float)) or isinstance(rate, bool):
+        return item
+    return {**item, "hashrate": float(rate) * scale, "unit": "kH/s"}
 
 
 def _plain_workload(item: object) -> object:
