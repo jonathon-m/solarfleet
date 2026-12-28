@@ -181,7 +181,8 @@ def test_wildrig_starts_progpowz_on_the_selected_card():
     assert argv[argv.index("--algo") + 1] == "progpowz"
     assert argv[argv.index("--url") + 1] == "stratum+tcp://au.lproute.com:8866"
     assert argv[argv.index("--user") + 1] == "Zx" + "A" * 95
-    assert argv[argv.index("--worker") + 1] == "shed"
+    assert argv[argv.index("--pass") + 1] == "shed"
+    assert "--worker" not in argv
     assert argv[argv.index("--gpu-list") + 1] == "1"
     assert "--ui-plain" in argv
     assert parse_hashrate("10s:                  8.12 Mh/s              120 W      Accepted: 3 [100.00%]") == (

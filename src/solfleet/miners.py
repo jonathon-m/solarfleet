@@ -179,18 +179,20 @@ def build_wildrig(
         raise LaunchError(f"WildRig cannot run {algorithm}.")
     if not devices:
         raise LaunchError("WildRig needs at least one GPU index.")
+    worker = worker[:RIG_ID_MAX]
+    # WildRig sends --worker as user@worker. LuckyPool rejects that Zano login.
+    # The bare wallet is the user, and the machine name is the password.
+    if algorithm == "progpow_zano":
+        login = ["--user", wallet, "--pass", worker]
+    else:
+        login = ["--user", wallet, "--worker", worker, "--pass", "x"]
     return [
         binary,
         "--algo",
         wild_algo,
         "--url",
         f"stratum+tcp://{pool}",
-        "--user",
-        wallet,
-        "--worker",
-        worker[:RIG_ID_MAX],
-        "--pass",
-        "x",
+        *login,
         "--gpu-list",
         ",".join(str(index) for index in devices),
         "--ui-plain",
