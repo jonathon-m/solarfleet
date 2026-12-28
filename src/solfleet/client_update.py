@@ -205,7 +205,8 @@ def ensure_miner_paths(path: Path) -> bool:
         miners = {}
     changed = False
     for name, binary in MINER_BINARIES.items():
-        if not miners.get(name):
+        current = miners.get(name)
+        if not current or (name == "wildrig" and current == "/usr/local/bin/wildrig-ng"):
             miners[name] = binary
             changed = True
     if not changed:

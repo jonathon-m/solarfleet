@@ -100,13 +100,16 @@ class HttpTransport:
 MINER_BINARIES = {
     "xmrig": "/usr/local/bin/xmrig",
     "srbminer": "/usr/local/bin/SRBMiner-MULTI",
-    "wildrig": "/usr/local/bin/wildrig-ng",
+    "wildrig": "/usr/local/bin/wildrig-multi",
 }
 
 
 def miner_binary(settings: ClientSettings, name: str) -> str:
     """Return the miner path. An older machine.yaml may omit a miner added later."""
     configured = settings.miner_binaries.get(name)
+    # 0.2.66 and earlier recorded WildRig NG. That build ran the R9 380 and submitted no shares.
+    if name == "wildrig" and configured == "/usr/local/bin/wildrig-ng":
+        configured = MINER_BINARIES["wildrig"]
     if configured:
         return configured
     default = MINER_BINARIES.get(name)

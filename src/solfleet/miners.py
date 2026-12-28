@@ -127,6 +127,11 @@ WILDRIG_ACCEPTED = re.compile(
     r"^10s:.*?Accepted:\s+(?:(-)|([0-9]+))",
     re.IGNORECASE,
 )
+# WildRig Multi prints "accepted (12/0)" when the pool takes a share.
+WILDRIG_MULTI_ACCEPTED = re.compile(
+    r"\baccepted\s*\(\s*([0-9]+)\s*/\s*[0-9]+\s*\)",
+    re.IGNORECASE,
+)
 # ProgPoWZ on these cards is measured in MH/s. A household PC does not reach 2 GH/s.
 ZANO_RATE_CEILING_HS = 2e9
 ZANO_HASH_HS = {"H/s": 1.0, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9, "TH/s": 1e12}
@@ -203,11 +208,13 @@ def build_wildrig(
         *login,
         "--gpu-list",
         ",".join(str(index) for index in devices),
-        "--ui-plain",
-        "--ui-no-color",
-        "--ui-print-time",
+        # Kernel 1 is the old ProgPoW kernel. WildRig NG compiled kernel 1 on this
+        # Tonga card and the pool never received a share. Kernel 2 is the pre-Vega default.
+        "--progpow-kernel",
+        "2",
+        "--no-color",
+        "--print-time",
         "10",
-        "--no-watchdog",
     ]
 
 
@@ -270,12 +277,16 @@ def plain_line(line: str) -> str:
 
 
 def parse_wildrig_accepted(line: str) -> int | None:
-    match = WILDRIG_ACCEPTED.search(plain_line(line))
-    if not match:
-        return None
-    if match.group(1):
-        return 0
-    return int(match.group(2))
+    text = plain_line(line)
+    match = WILDRIG_ACCEPTED.search(text)
+    if match:
+        if match.group(1):
+            return 0
+        return int(match.group(2))
+    multi = WILDRIG_MULTI_ACCEPTED.search(text)
+    if multi:
+        return int(multi.group(1))
+    return None
 
 
 def zano_rate_is_real(rate: float, unit: str) -> bool:

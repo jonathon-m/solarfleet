@@ -2,7 +2,7 @@
 
 SRBMiner-MULTI 3.9.9 lists Pascal and newer NVIDIA cards, and AMD cards from
 the RX 470 upward, plus Vega, RDNA, and BC-250. GCN 2 and GCN 3 Radeon cards
-are outside that list. WildRig 1.0.16 can mine KawPow and ProgPowZ on those
+are outside that list. WildRig Multi 0.52.3 can mine KawPow and ProgPowZ on those
 older cards.
 """
 
