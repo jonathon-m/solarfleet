@@ -194,7 +194,7 @@ def test_wildrig_starts_progpowz_on_the_selected_card():
     assert argv[argv.index("--pass") + 1] == "shed"
     assert "--worker" not in argv
     assert argv[argv.index("--gpu-list") + 1] == "1"
-    assert argv[argv.index("--progpow-kernel") + 1] == "1"
+    assert argv[argv.index("--progpow-kernel") + 1] == "2"
     assert "--print-time" in argv
     assert "--ui-plain" not in argv
     assert parse_hashrate("10s:                  8.12 Mh/s              120 W      Accepted: 3 [100.00%]") == (

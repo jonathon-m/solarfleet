@@ -219,11 +219,13 @@ def build_wildrig(
         *login,
         "--gpu-list",
         ",".join(str(index) for index in devices),
-        # Kernel 2 compiled on this Tonga card and reported tens of thousands of MH/s
-        # with no shares. Kernel 1 is the older ProgPoW kernel, kept for drivers
-        # whose OpenCL compiler produces a bad kernel 2.
+        # On the PAL driver, kernel 1 and kernel 2 both reported impossible rates
+        # and submitted no shares. On the 21.20 ORCA driver, kernel 1 compiled,
+        # built the DAG, and then stayed at n/a MH/s and about 55 W. Kernel 2 is
+        # WildRig's default ProgPoW kernel on pre-Vega cards, and it has not been
+        # run on that ORCA driver.
         "--progpow-kernel",
-        "1",
+        "2",
         "--no-color",
         "--print-time",
         "10",
