@@ -320,6 +320,7 @@ h2 {
 
 .bay-top { display: flex; justify-content: space-between; gap: 0.8rem; align-items: start; }
 .bay h3 { margin: 0; font-family: var(--serif); font-size: 1.7rem; font-weight: 560; letter-spacing: -0.03em; }
+.controller-version { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.85rem; }
 .presence { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.85rem; }
 .lamp {
   width: 0.65rem;

@@ -307,6 +307,12 @@ function renderMachine(machine, openLogs) {
   const name = document.createElement("h3");
   name.textContent = machine.name;
   title.append(name);
+  const version = document.createElement("p");
+  version.className = "controller-version";
+  version.textContent = machine.controller_version
+    ? "Controller " + machine.controller_version
+    : "Controller version not reported.";
+  title.append(version);
   const presence = document.createElement("p");
   presence.className = "presence";
   const lamp = document.createElement("span");
