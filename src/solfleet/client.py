@@ -161,6 +161,7 @@ class Controller:
         self._shutdown_sent = False
         self._reboot_sent = False
         self._pages_recovery_started = False
+        self._clocks_raised = False
         self._update_started = False
         if self.inventory is None and self.inventory_error is None:
             self._load_inventory()
@@ -280,18 +281,21 @@ class Controller:
         )
         if action in {"stop", "shutdown"}:
             self.supervisor.stop_all()
+            self._restore_gpu_clocks()
         if action == "shutdown" and not self.supervisor.any_running():
             self._shutdown()
             self.state = "idle"
         elif action == "start":
+            clock_error = self._raise_gpu_clocks()
             launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
             if self._recover_1gb_pages():
                 launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
-            self.last_error = launch_error or self._unreported_reason()
+            self.last_error = launch_error or clock_error or self._unreported_reason()
             self.state = "mining" if self.supervisor.any_running() else "idle"
         else:
             self.state = "idle"
             self.last_error = None
+            self._restore_gpu_clocks()
 
         if self.inventory_error:
             self.state = "error"
@@ -347,6 +351,39 @@ class Controller:
                 name = miner.choice.coin_name
                 waiting.append(f"{name} has not reported a rate. {detail}")
         return " ".join(waiting) or None
+
+    def _raise_gpu_clocks(self) -> str | None:
+        if self.settings.simulate or self.settings.fixture:
+            return None
+        chosen = self.selection.chosen if self.selection else []
+        if not any(choice.miner in {"wildrig", "srbminer"} for choice in chosen):
+            return None
+        try:
+            result = subprocess.run(
+                ["sudo", "-n", "/usr/local/sbin/solfleet-gpu-clocks", "raise"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        except OSError as exc:
+            return f"Could not raise the GPU clocks: {exc}"
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "the clock helper failed").strip()
+            return f"Could not raise the GPU clocks. {detail}"
+        self._clocks_raised = True
+        return None
+
+    def _restore_gpu_clocks(self) -> None:
+        if not self._clocks_raised or self.settings.simulate or self.settings.fixture:
+            return
+        try:
+            subprocess.run(
+                ["sudo", "-n", "/usr/local/sbin/solfleet-gpu-clocks", "restore"],
+                check=False,
+            )
+        except OSError as exc:
+            logger.warning("GPU clocks were not returned to automatic: %s", exc)
+        self._clocks_raised = False
 
     def _recover_1gb_pages(self) -> bool:
         if self.settings.simulate or self.settings.fixture or self._pages_recovery_started:

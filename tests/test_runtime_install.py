@@ -299,15 +299,16 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     bundle = build_update_bundle()
-    assert _bundle_version(bundle) == "0.2.64"
+    assert _bundle_version(bundle) == "0.2.65"
     version = apply_update_bundle(bundle, root=root)
-    assert version == "0.2.64"
+    assert version == "0.2.65"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "usr/local/sbin/solfleet-tune-randomx").is_file()
     assert (root / "usr/local/sbin/solfleet-ignore-lid").is_file()
     assert (root / "usr/local/sbin/solfleet-wifi").is_file()
     assert (root / "usr/local/sbin/solfleet-reboot").is_file()
     assert (root / "usr/local/sbin/solfleet-randomx-recover").is_file()
+    assert (root / "usr/local/sbin/solfleet-gpu-clocks").is_file()
     assert (root / "etc/udev/rules.d/20-solfleet-msr.rules").is_file()
     unit = (root / "etc/systemd/system/solfleet-miner.service").read_text(encoding="utf-8")
     assert "LimitMEMLOCK=infinity" in unit

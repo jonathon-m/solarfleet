@@ -1,0 +1,4 @@
+#!/bin/bash
+# Raise an AMD GPU to its highest stock clocks, or return it to automatic clocks.
+set -euo pipefail
+exec /opt/solfleet/venv/bin/python -m solfleet.gpu_clocks "$@"

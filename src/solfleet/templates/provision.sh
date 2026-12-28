@@ -53,6 +53,7 @@ install -m 0755 "${ROOT}/solfleet-client-update" /usr/local/sbin/solfleet-client
 install -m 0755 "${ROOT}/solfleet-tune-randomx" /usr/local/sbin/solfleet-tune-randomx
 install -m 0755 "${ROOT}/solfleet-ignore-lid" /usr/local/sbin/solfleet-ignore-lid
 install -m 0755 "${ROOT}/solfleet-wifi" /usr/local/sbin/solfleet-wifi
+install -m 0755 "${ROOT}/solfleet-gpu-clocks" /usr/local/sbin/solfleet-gpu-clocks
 install -m 0440 "${ROOT}/sudoers" /etc/sudoers.d/solfleet
 install -m 0644 "${ROOT}/solfleet-miner.service" /etc/systemd/system/solfleet-miner.service
 install -m 0644 "${ROOT}/solfleet-miners.service" /etc/systemd/system/solfleet-miners.service

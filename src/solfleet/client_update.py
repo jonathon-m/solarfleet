@@ -25,6 +25,7 @@ SCRIPTS = {
     "solfleet-randomx-recover": 0o755,
     "solfleet-ignore-lid": 0o755,
     "solfleet-wifi": 0o755,
+    "solfleet-gpu-clocks": 0o755,
 }
 UNITS = (
     "solfleet-miner.service",
