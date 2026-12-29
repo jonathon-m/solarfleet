@@ -229,7 +229,7 @@ def build_wildrig(
         "--gpu-list",
         ",".join(str(index) for index in devices),
         # Kernel 2 is WildRig's default ProgPoW kernel on cards older than Vega.
-        # On the 21.20 ORCA driver it aborted once with free(): invalid size.
+        # On the 21.20 ORCA driver it aborted with free(): invalid size.
         # The card stays on kernel 2 so that kernel can be rebuilt and tried again.
         "--progpow-kernel",
         "2",
