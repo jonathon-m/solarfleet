@@ -106,15 +106,15 @@ class HttpTransport:
 MINER_BINARIES = {
     "xmrig": "/usr/local/bin/xmrig",
     "srbminer": "/usr/local/bin/SRBMiner-MULTI",
-    "wildrig": "/usr/local/bin/wildrig-ng",
+    "wildrig": "/usr/local/bin/wildrig-multi",
 }
 
 
 def miner_binary(settings: ClientSettings, name: str) -> str:
     """Return the miner path. An older machine.yaml may omit a miner added later."""
     configured = settings.miner_binaries.get(name)
-    # 0.2.83 recorded WildRig Multi. Kernel 2 aborted after the DAG on this card.
-    if name == "wildrig" and configured == "/usr/local/bin/wildrig-multi":
+    # 0.2.84 through 0.2.86 recorded WildRig NG. This start uses Multi kernel 2.
+    if name == "wildrig" and configured == "/usr/local/bin/wildrig-ng":
         configured = MINER_BINARIES["wildrig"]
     if configured:
         return configured
@@ -527,7 +527,7 @@ class Controller:
         return version.strip() or None
 
     def _maybe_switch_opencl_runtime(self) -> bool:
-        """Install the 19.50 ORCA runtime when this PC has an older Radeon card."""
+        """Install the 20.45 ORCA runtime when this PC has an older Radeon card."""
         if self.settings.simulate or self.settings.fixture:
             return False
         wanted = DEFAULT_PRE_POLARIS_RUNTIME

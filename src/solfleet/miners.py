@@ -228,19 +228,12 @@ def build_wildrig(
         *login,
         "--gpu-list",
         ",".join(str(index) for index in devices),
-        # NG prints a dashboard unless plain logs are requested. The controller
-        # reads the plain log. --no-watchdog leaves a failed GPU stopped.
-        "--ui-plain",
-        "--ui-no-color",
-        "--ui-print-time",
-        "10",
-        "--no-watchdog",
     ]
-    # Multi kernel 2 aborted after the DAG. NG hashed on this card at automatic
-    # intensity, and every share failed the mix-hash check. 20 is below the
-    # intensity 23 that Multi chose for the same R9 380.
+    # Kernel 2 is the ProgPoW kernel that previously sent shares the pool accepted.
+    # This start pairs it with the 20.45 ORCA runtime.
     if algorithm == "progpow_zano":
-        argv.extend(["--gpu-intensity", "20"])
+        argv.extend(["--progpow-kernel", "2"])
+    argv.extend(["--no-color", "--print-time", "10"])
     return argv
 
 

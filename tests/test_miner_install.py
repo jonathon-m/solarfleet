@@ -42,12 +42,12 @@ def _release(binary: bytes, name: str = "xmrig") -> tuple[Release, bytes]:
 
 def test_x86_64_pins_the_published_archives():
     specs = releases_for("amd64")
-    assert [item.dest_name for item in specs] == ["xmrig", "SRBMiner-MULTI", "wildrig-ng"]
+    assert [item.dest_name for item in specs] == ["xmrig", "SRBMiner-MULTI", "wildrig-multi"]
     assert specs[0].sha256 == "1357440946eff0ee02042473c2da96b0543f88ba4e45d9abde62ec7eb428ccdb"
     assert specs[1].sha256 == "556c3dda1d901d454683521e2a6e2ae4df4f221bf274b15e7ed5dc402cda1ede"
-    assert specs[2].sha256 == "4afbf32ac83bbb30686f64b9a6ae90bc88ecf70c1641180b671d570d27a3d701"
-    assert specs[2].binary_sha256 == "72972a78e9c656ea21bc753d99d3e15fc337d246ee15b23bc16889c4fcb1c6b9"
-    assert specs[2].version == "1.0.16"
+    assert specs[2].sha256 == "7308c95f7c8c4c0d82aade61bb4ab3366decae2b9d04ac47b8c1dc6d1bdd2c44"
+    assert specs[2].binary_sha256 == "002cd29c6b890a4159b5933260e7db57d8808e540804466b3b7b80814083011b"
+    assert specs[2].version == "0.52.3"
     assert releases_for("aarch64") == ()
 
 
