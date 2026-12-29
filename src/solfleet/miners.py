@@ -219,7 +219,7 @@ def build_wildrig(
         login = ["--user", wallet, "--pass", worker]
     else:
         login = ["--user", wallet, "--worker", worker, "--pass", "x"]
-    return [
+    argv = [
         binary,
         "--algo",
         wild_algo,
@@ -234,10 +234,14 @@ def build_wildrig(
         # The card stays on kernel 2 so that kernel can be rebuilt and tried again.
         "--progpow-kernel",
         "2",
-        "--no-color",
-        "--print-time",
-        "10",
     ]
+    # WildRig splits the ProgPoW DAG into two parts by default. On the R9 380
+    # the 21.20 ORCA run aborted with free(): invalid size as soon as that DAG
+    # was built. --no-dag-split keeps the DAG in one piece.
+    if algorithm == "progpow_zano":
+        argv.append("--no-dag-split")
+    argv.extend(["--no-color", "--print-time", "10"])
+    return argv
 
 
 def build_simulated(choice: WorkloadChoice) -> list[str]:
