@@ -6,7 +6,11 @@ import subprocess
 from pathlib import Path
 
 from solfleet.models import CpuInfo, GpuInfo, Inventory
-from solfleet.runtime_install import amd_runtime_ready
+from solfleet.runtime_install import (
+    amd_needs_pre_polaris_opencl,
+    amd_runtime_ready,
+    pre_polaris_package_version,
+)
 
 
 class InventoryError(RuntimeError):
@@ -333,6 +337,10 @@ def detect_hardware() -> Inventory:
     lspci = _run(["lspci"])
     rocm = _run(["rocm-smi", "--showproductname"])
     clinfo = _run(["clinfo"], timeout=20)
+    if amd_needs_pre_polaris_opencl(lspci):
+        opencl_version = pre_polaris_package_version(_run)
+    else:
+        opencl_version = _run(["dpkg-query", "-W", "-f", "${Version}", "opencl-orca-amdgpu-pro-icd"])
     return inventory_from_outputs(
         lscpu=_run(["lscpu"]),
         cpuinfo=cpuinfo,
@@ -343,7 +351,7 @@ def detect_hardware() -> Inventory:
             lspci,
             clinfo,
             rocm,
-            _run(["dpkg-query", "-W", "-f", "${Version}", "opencl-orca-amdgpu-pro-icd"]),
+            opencl_version,
         ),
         amd_memory_mb=read_amd_memory_mb(),
     )

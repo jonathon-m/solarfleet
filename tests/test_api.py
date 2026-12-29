@@ -656,6 +656,36 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
         assert "config" not in unknown
 
 
+def test_client_setup_saves_the_r9_380_opencl_runtime(tmp_path):
+    app, service = _app(tmp_path)
+    with TestClient(app) as client:
+        refused = client.post(
+            "/api/client-setup",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"amd_opencl_runtime": "22.40"},
+        )
+        assert refused.status_code == 400
+        assert service.settings.amd_opencl_runtime == "19.50"
+        saved = client.post(
+            "/api/client-setup",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"amd_opencl_runtime": "21.20"},
+        )
+        assert saved.status_code == 200
+        assert saved.json()["client_setup"]["amd_opencl_runtime"] == "21.20"
+        assert service.settings.amd_opencl_runtime == "21.20"
+        client.post(
+            "/api/v1/machines/rig-tonga/status",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+            json={"machine_id": "rig-tonga", "hardware": {"cpu": True, "gpus": []}},
+        )
+        document = client.get(
+            "/api/v1/permission/rig-tonga",
+            headers={"Authorization": "Bearer fleet-token-unique"},
+        ).json()
+        assert document["config"]["amd_opencl_runtime"] == "21.20"
+
+
 def test_client_setup_rejects_a_bad_wallet_and_keeps_the_old_one(tmp_path):
     app, service = _app(tmp_path, wallets={"XMR": "DevSolfleetXMRWallet0001"})
     with TestClient(app) as client:

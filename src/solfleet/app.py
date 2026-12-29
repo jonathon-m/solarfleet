@@ -90,6 +90,7 @@ class ClientSetupIn(BaseModel):
     client_poll_seconds: float | None = None
     wifi_ssid: str | None = None
     wifi_password: str | None = None
+    amd_opencl_runtime: str | None = None
 
 
 def _authorized(request: Request, settings: OrchestratorSettings) -> bool:

@@ -25,6 +25,13 @@ from solfleet.miners import ZANO_NOT_MINING, MinerSupervisor, argv_for, waiting_
 from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.provisioning import apply_client_setup
+from solfleet.runtime_install import (
+    amd_needs_pre_polaris_opencl,
+    amd_runtime_ready,
+    chosen_pre_polaris_runtime,
+    pre_polaris_package_version,
+    usable_pre_polaris_runtime,
+)
 from solfleet.wifi import ensure_client_wifi, push_from_config
 from solfleet.randomx_pages import pages_failed
 from solfleet.selection import select_workloads
@@ -167,6 +174,7 @@ class Controller:
         self._clocks_raised = False
         self._clock_helper_repair = False
         self._update_started = False
+        self._runtime_switch_for: str | None = None
         if self.inventory is None and self.inventory_error is None:
             self._load_inventory()
         self._inventory_locked = inventory is not None
@@ -248,6 +256,8 @@ class Controller:
                 note = None
             if note:
                 logger.info(note)
+            if self._maybe_switch_opencl_runtime():
+                self._refresh_inventory()
             try:
                 push_from_config(self.settings, payload)
             except ValueError:
@@ -480,6 +490,7 @@ class Controller:
             "wol_mac": self._reported_wol_mac(),
             "link": self._reported_link(),
             "hardware": self._hardware_report(),
+            "amd_opencl_runtime": self._reported_opencl_runtime(),
             "permission_allowed": self.verdict.allowed,
             "permission_reason": self.verdict.reason,
             "installs": {} if self.settings.simulate or self.settings.fixture else install_states(),
@@ -501,6 +512,63 @@ class Controller:
         if self.settings.simulate or self.settings.fixture:
             return None
         return read_link()
+
+    def _reported_opencl_runtime(self) -> str | None:
+        if self.settings.simulate or self.settings.fixture:
+            return None
+        try:
+            lspci = subprocess.run(["lspci"], capture_output=True, text=True, check=False, timeout=8).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if not amd_needs_pre_polaris_opencl(lspci or ""):
+            return None
+        version = pre_polaris_package_version(
+            lambda argv: subprocess.run(argv, capture_output=True, text=True, check=False).stdout or ""
+        )
+        return version.strip() or None
+
+    def _maybe_switch_opencl_runtime(self) -> bool:
+        """Install the OpenCL runtime chosen in the app when this PC has an older Radeon card."""
+        if self.settings.simulate or self.settings.fixture:
+            return False
+        wanted = usable_pre_polaris_runtime(getattr(self.settings, "amd_opencl_runtime", "")) or chosen_pre_polaris_runtime()
+        try:
+            lspci = subprocess.run(["lspci"], capture_output=True, text=True, check=False, timeout=8).stdout or ""
+            clinfo = subprocess.run(["clinfo"], capture_output=True, text=True, check=False, timeout=20).stdout or ""
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        if not amd_needs_pre_polaris_opencl(lspci):
+            return False
+        version = pre_polaris_package_version(
+            lambda argv: subprocess.run(argv, capture_output=True, text=True, check=False).stdout or "",
+            wanted,
+        )
+        if amd_runtime_ready(lspci, clinfo, "", version, wanted):
+            self._runtime_switch_for = None
+            return False
+        if self._runtime_switch_for == wanted:
+            return False
+        self._runtime_switch_for = wanted
+        self.supervisor.stop_all()
+        self.last_error = f"Installing the {wanted} OpenCL runtime."
+        self.transport.report(self.status())
+        try:
+            result = subprocess.run(
+                ["sudo", "-n", "/usr/local/sbin/solfleet-install-runtime"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=900,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self.last_error = f"Could not install the {wanted} OpenCL runtime: {exc}"
+            logger.warning("OpenCL runtime install did not finish: %s", exc)
+            return True
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "the runtime installer failed").strip()
+            self.last_error = f"Could not install the {wanted} OpenCL runtime. {detail}"
+            logger.warning("OpenCL runtime install failed: %s", detail)
+        return True
 
     def _hardware_report(self) -> dict | None:
         if self.inventory is None:

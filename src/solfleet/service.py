@@ -516,6 +516,7 @@ class FleetService:
             "temps": temps,
             "error": error,
             "controller_version": reported_version,
+            "amd_opencl_runtime": (machine.payload or {}).get("amd_opencl_runtime") if machine.payload else None,
             "update_available": update_available,
             "update_requested": bool(machine.update_requested),
             "controller_healthy": healthy,

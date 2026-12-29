@@ -6,13 +6,9 @@ new driver will only load after boot. A Maxwell, Pascal, or Volta card gets
 the proprietary 580 driver, because a newer branch or the open module will
 not attach to it. A Radeon card older than Vega gets AMD's legacy OpenCL
 runtime, because the current ROCm runtime does not drive those cards. A
-card older than Polaris gets the 19.50 ORCA OpenCL runtime. The later
-legacy packages are the PAL driver, which WildRig reports as 3380, and
-that driver compiled ProgPoW kernels on an R9 380 that submitted no shares.
-The 21.20 ORCA runtime loaded, and kernel 2 on that runtime sometimes
-hashed and sometimes aborted after the DAG was built. The 20.45 ORCA
-runtime loaded as driver 3188, and kernel 2 aborted with double free or
-corruption as soon as the DAG was built. A working runtime is left alone.
+card older than Polaris gets the OpenCL runtime chosen in the app. The
+later legacy packages are the PAL driver, which WildRig reports as 3380.
+A working runtime is left alone.
 """
 
 from __future__ import annotations
@@ -27,18 +23,68 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
+import yaml
+
 STAMP = Path("/var/lib/solfleet/runtime-install.json")
 AMD_INDEX = "https://repo.radeon.com/amdgpu-install/"
 AMD_LEGACY_INDEX = "https://repo.radeon.com/amdgpu/5.7.1/ubuntu/"
-# ORCA OpenCL release tried on GCN 2 and GCN 3 after 20.45. Later "legacy"
-# packages are the PAL driver and report OpenCL driver 3380. This runtime
-# reports OpenCL driver 3004. The Ubuntu 18.04 archive is the build AMD
-# published for 19.50.
-AMD_ORCA_URL = "https://drivers.amd.com/drivers/linux/19.50/amdgpu-pro-19.50-967956-ubuntu-18.04.tar.xz"
-AMD_ORCA_REFERER = "https://www.amd.com/en/support/kb/release-notes/rn-rad-lin-19-50-unified"
-AMD_ORCA_SHA256 = "d8bb480c72b4225ad864c60335d33254ce7d442590e8dd9c05659cc868b7be2f"
-AMD_ORCA_DIR = "amdgpu-pro-19.50-967956-ubuntu-18.04"
-PRE_POLARIS_OPENCL = "19.50"
+# OpenCL runtimes the app can choose for a card older than Polaris.
+# ORCA releases report their own driver number. 23.20 is the PAL driver,
+# which WildRig reports as 3380.
+DEFAULT_PRE_POLARIS_RUNTIME = "19.50"
+PRE_POLARIS_OPENCL = DEFAULT_PRE_POLARIS_RUNTIME
+APPLIED_SETUP = Path("/etc/solfleet/secrets/applied.yaml")
+ORCA_RELEASES = {
+    "21.20": {
+        "url": "https://drivers.amd.com/drivers/linux/amdgpu-pro-21.20-1271047-ubuntu-20.04.tar.xz",
+        "referer": "https://www.amd.com/en/support/kb/release-notes/rn-amdgpu-unified-linux-21-20.html",
+        "sha256": "8ea051de8c9c6814eb45ce18d102e639bb6edb5786e948b50c5105e3e21978f9",
+        "directory": "amdgpu-pro-21.20-1271047-ubuntu-20.04",
+        "packages": (
+            ("amdgpu-core_21.20-1271047_all.deb", "9933e21ff0c42b8ef8e51dd79e7db427430e27a89572de2cf5ea50346cba0187"),
+            ("amdgpu-pro-core_21.20-1271047_all.deb", "234b6fe7a6ffbaaa4ae8130308e0240582e8716345c68b0367e35592ae91b95c"),
+            ("libdrm-amdgpu-common_1.0.0-1271047_all.deb", "30cb6198b8c8325390e3c52f4b7402e88bfd23f5e1605a8a1d782569c553bc86"),
+            ("libdrm2-amdgpu_2.4.100-1271047_amd64.deb", "b0f89f49d32bb863c8090e617fce350331b855a6fe04b308fe7860711b618d40"),
+            ("libdrm-amdgpu-amdgpu1_2.4.100-1271047_amd64.deb", "311d4e4f1c5e03594a084a4b83629e90747e43ed293cd8dcc0ceb24b13619a65"),
+            ("opencl-orca-amdgpu-pro-icd_21.20-1271047_amd64.deb", "b08a01f4815bc9918ec1e62ca6e3e4b9275295dd69daec0a5204740768fc2030"),
+        ),
+    },
+    "20.45": {
+        "url": "https://drivers.amd.com/drivers/linux/amdgpu-pro-20.45-1188099-ubuntu-20.04.tar.xz",
+        "referer": "https://www.amd.com/en/support/kb/release-notes/rn-amdgpu-unified-linux-20-45.html",
+        "sha256": "a4040db7822cde36c0783912428e1b4897ecdacb9b3d21d716357dae6e4fc6b7",
+        "directory": "amdgpu-pro-20.45-1188099-ubuntu-20.04",
+        "packages": (
+            ("amdgpu-core_20.45-1188099_all.deb", "e4858422f2d3532e7bc14a2316cd6a1c31b0fdb8391ea0d4642bbdc7d4196a42"),
+            ("amdgpu-pro-core_20.45-1188099_all.deb", "2ca4e3c81a4c773f56175704eab2086b1b0a3d7988f3902d562e1e7a33c75ad6"),
+            ("libdrm-amdgpu-common_1.0.0-1188099_all.deb", "689ecf25810a7c035b8adb8b43d2b455b3934a2ee8bbaf096575b1d33dfdbd62"),
+            ("libdrm2-amdgpu_2.4.100-1188099_amd64.deb", "11773b38d047611224d3fda03ccd2e7a8022d09bc35b9c334d13cd7a1e3be0e8"),
+            ("libdrm-amdgpu-amdgpu1_2.4.100-1188099_amd64.deb", "341cca0cbb7862128215c4e1f672b5492d4890baa6ac0574c566abe77cd7e11a"),
+            ("opencl-orca-amdgpu-pro-icd_20.45-1188099_amd64.deb", "20a832f944fa65c2ca44402a8d07a6f9c5cffd9a8b1fa93abbfa0efa0904de59"),
+        ),
+    },
+    "19.50": {
+        "url": "https://drivers.amd.com/drivers/linux/19.50/amdgpu-pro-19.50-967956-ubuntu-18.04.tar.xz",
+        "referer": "https://www.amd.com/en/support/kb/release-notes/rn-rad-lin-19-50-unified",
+        "sha256": "d8bb480c72b4225ad864c60335d33254ce7d442590e8dd9c05659cc868b7be2f",
+        "directory": "amdgpu-pro-19.50-967956-ubuntu-18.04",
+        "packages": (
+            ("amdgpu-core_19.50-967956_all.deb", "30be608110c99938bb11257c46d189312c68bb747e2671250139ce8c6ef1ffe3"),
+            ("amdgpu-pro-core_19.50-967956_all.deb", "a389352b77938c4fe3c5a024b6d4d7ff33608f9ee2bce87138450c38a8a39dba"),
+            ("libdrm-amdgpu-common_1.0.0-967956_all.deb", "84966218f79f580ca77a85298d3820663908688f7fefc00dca25d22aac7d239b"),
+            ("libdrm2-amdgpu_2.4.99-967956_amd64.deb", "54a4f111fcb663b901289035c253b720a2c3f8f925d0867fb74f2772e0d76e04"),
+            ("libdrm-amdgpu-amdgpu1_2.4.99-967956_amd64.deb", "70bf916166f4c130af2fddbf0eb50621e609d36eff9bc9d44c342c35f55b723e"),
+            ("opencl-orca-amdgpu-pro-icd_19.50-967956_amd64.deb", "64d63b3b4e89751dd59a234d05bca1170fa7d8c26237b10b725769af3ecac279"),
+        ),
+    },
+}
+PRE_POLARIS_RUNTIME_CHOICES = (
+    ("21.20", "21.20 ORCA, OpenCL driver 3224"),
+    ("20.45", "20.45 ORCA, OpenCL driver 3188"),
+    ("19.50", "19.50 ORCA, OpenCL driver 3004"),
+    ("23.20", "23.20 PAL, OpenCL driver 3380"),
+)
+PRE_POLARIS_RUNTIMES = frozenset(version for version, _label in PRE_POLARIS_RUNTIME_CHOICES)
 AMD_LEGACY_DIR = Path("/tmp/solfleet-amd-legacy")
 AMD_PRO_LIB = Path("/opt/amdgpu-pro/lib/x86_64-linux-gnu")
 AMD_LIB = Path("/opt/amdgpu/lib/x86_64-linux-gnu")
@@ -76,14 +122,7 @@ LEGACY_AMD_PACKAGES = (
         "194bf41a21b40f8305f532818a5d2491dca0f6f0750b3d2b538c54f57dbb2dfd",
     ),
 )
-ORCA_AMD_PACKAGES = (
-    ("amdgpu-core_19.50-967956_all.deb", "30be608110c99938bb11257c46d189312c68bb747e2671250139ce8c6ef1ffe3"),
-    ("amdgpu-pro-core_19.50-967956_all.deb", "a389352b77938c4fe3c5a024b6d4d7ff33608f9ee2bce87138450c38a8a39dba"),
-    ("libdrm-amdgpu-common_1.0.0-967956_all.deb", "84966218f79f580ca77a85298d3820663908688f7fefc00dca25d22aac7d239b"),
-    ("libdrm2-amdgpu_2.4.99-967956_amd64.deb", "54a4f111fcb663b901289035c253b720a2c3f8f925d0867fb74f2772e0d76e04"),
-    ("libdrm-amdgpu-amdgpu1_2.4.99-967956_amd64.deb", "70bf916166f4c130af2fddbf0eb50621e609d36eff9bc9d44c342c35f55b723e"),
-    ("opencl-orca-amdgpu-pro-icd_19.50-967956_amd64.deb", "64d63b3b4e89751dd59a234d05bca1170fa7d8c26237b10b725769af3ecac279"),
-)
+ORCA_AMD_PACKAGES = ORCA_RELEASES[DEFAULT_PRE_POLARIS_RUNTIME]["packages"]
 VERSION_DIR = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
 DEB_NAME = re.compile(r"^amdgpu-install_[0-9][^/]*_all\.deb$")
 NVIDIA_PACKAGE = re.compile(
@@ -207,16 +246,55 @@ def amd_opencl_is_pal(clinfo: str) -> bool:
     return "3380" in clinfo or "(pal" in lower or "pal," in lower
 
 
-def amd_runtime_ready(lspci: str, clinfo: str, rocm_smi: str = "", opencl_version: str = "") -> bool:
+def usable_pre_polaris_runtime(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    version = value.strip()
+    if version in PRE_POLARIS_RUNTIMES:
+        return version
+    return None
+
+
+def chosen_pre_polaris_runtime(path: Path | None = None) -> str:
+    """Runtime saved for a card older than Polaris. Missing or unknown values use the default."""
+    target = path or APPLIED_SETUP
+    try:
+        loaded = yaml.safe_load(target.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return DEFAULT_PRE_POLARIS_RUNTIME
+    if not isinstance(loaded, dict):
+        return DEFAULT_PRE_POLARIS_RUNTIME
+    return usable_pre_polaris_runtime(loaded.get("amd_opencl_runtime")) or DEFAULT_PRE_POLARIS_RUNTIME
+
+
+def pre_polaris_package_name(runtime: str) -> str:
+    if runtime == "23.20":
+        return "opencl-legacy-amdgpu-pro-icd"
+    return "opencl-orca-amdgpu-pro-icd"
+
+
+def pre_polaris_package_version(run, runtime: str | None = None) -> str:
+    chosen = runtime or chosen_pre_polaris_runtime()
+    return run(["dpkg-query", "-W", "-f", "${Version}", pre_polaris_package_name(chosen)])
+
+
+def amd_runtime_ready(
+    lspci: str,
+    clinfo: str,
+    rocm_smi: str = "",
+    opencl_version: str = "",
+    wanted: str | None = None,
+) -> bool:
     # rocm-smi can answer on a card the OpenCL runtime still cannot use.
     if amd_needs_legacy_opencl(lspci):
         if not amd_runtime_ok(clinfo, ""):
             return False
         if amd_needs_pre_polaris_opencl(lspci):
-            return (
-                installed_legacy_opencl_version(opencl_version).startswith(PRE_POLARIS_OPENCL)
-                and not amd_opencl_is_pal(clinfo)
-            )
+            choice = usable_pre_polaris_runtime(wanted) or chosen_pre_polaris_runtime()
+            version = installed_legacy_opencl_version(opencl_version)
+            if choice == "23.20":
+                return version.startswith("23.20")
+            return version.startswith(choice) and not amd_opencl_is_pal(clinfo)
         return True
     return amd_runtime_ok(clinfo, rocm_smi)
 
@@ -280,7 +358,7 @@ def install_runtime(
         if nvidia_needs_legacy_driver(lspci):
             stamp["legacy_driver_tried"] = True
         changed = True
-    opencl_version = run(["dpkg-query", "-W", "-f", "${Version}", "opencl-orca-amdgpu-pro-icd"])
+    opencl_version = _opencl_version_for(run, lspci)
     if "amd" in vendors and not amd_runtime_ready(
         lspci,
         run(["clinfo"]),
@@ -296,7 +374,7 @@ def install_runtime(
             )
         )
         changed = True
-        opencl_version = run(["dpkg-query", "-W", "-f", "${Version}", "opencl-orca-amdgpu-pro-icd"])
+        opencl_version = _opencl_version_for(run, lspci)
     nvidia_ready = "nvidia" not in vendors or nvidia_runtime_ok(
         run(["nvidia-smi", "--query-gpu=index", "--format=csv,noheader"])
     )
@@ -359,10 +437,19 @@ def _install_amd(run, download, *, legacy: bool, pre_polaris: bool = False) -> l
     return [f"Installed the AMD OpenCL runtime from driver package {version}."]
 
 
+def _opencl_version_for(run, lspci: str) -> str:
+    if amd_needs_pre_polaris_opencl(lspci):
+        return pre_polaris_package_version(run)
+    return run(["dpkg-query", "-W", "-f", "${Version}", "opencl-orca-amdgpu-pro-icd"])
+
+
 def _install_amd_legacy(run, download, *, pre_polaris: bool = False) -> list[str]:
     run(["apt-get", "install", "-y", "libdrm-amdgpu1"])
     if pre_polaris:
-        return _install_amd_orca(run)
+        wanted = chosen_pre_polaris_runtime()
+        if wanted == "23.20":
+            return _install_pre_polaris_pal(run, download)
+        return _install_amd_orca(run, wanted)
     AMD_LEGACY_DIR.mkdir(parents=True, exist_ok=True)
     debs: list[str] = []
     for relative, digest in LEGACY_AMD_PACKAGES:
@@ -379,31 +466,54 @@ def _install_amd_legacy(run, download, *, pre_polaris: bool = False) -> list[str
     return ["Installed the AMD legacy OpenCL runtime for this Radeon card."]
 
 
-def _install_amd_orca(run) -> list[str]:
+def _install_pre_polaris_pal(run, download) -> list[str]:
     AMD_LEGACY_DIR.mkdir(parents=True, exist_ok=True)
-    debs = [str(path) for path in fetch_orca_debs()]
+    debs: list[str] = []
+    for relative, digest in LEGACY_AMD_PACKAGES:
+        blob = download(AMD_LEGACY_INDEX + relative)
+        if hashlib.sha256(blob).hexdigest() != digest:
+            raise RuntimeInstallError("The AMD legacy OpenCL package did not match its checksum.")
+        path = AMD_LEGACY_DIR / Path(relative).name
+        path.write_bytes(blob)
+        debs.append(str(path))
+    # The ORCA package owns the same OpenCL files as this PAL package.
+    run(["apt-get", "remove", "-y", "opencl-orca-amdgpu-pro-icd"])
+    run(["apt-get", "install", "-y", "--allow-downgrades", *debs])
+    _finish_legacy_opencl()
+    run(["ldconfig"])
+    run(["usermod", "-aG", "render,video", "ssmf"])
+    return ["Installed the AMD 23.20 PAL OpenCL runtime for this Radeon card."]
+
+
+def _install_amd_orca(run, runtime: str) -> list[str]:
+    AMD_LEGACY_DIR.mkdir(parents=True, exist_ok=True)
+    debs = [str(path) for path in fetch_orca_debs(runtime)]
     # The later PAL package owns the same OpenCL files as this ORCA package.
     run(["apt-get", "remove", "-y", "opencl-legacy-amdgpu-pro-icd"])
     run(["apt-get", "install", "-y", "--allow-downgrades", *debs])
     _finish_legacy_opencl()
     run(["ldconfig"])
     run(["usermod", "-aG", "render,video", "ssmf"])
-    return ["Installed the AMD 19.50 ORCA OpenCL runtime for this Radeon card."]
+    return [f"Installed the AMD {runtime} ORCA OpenCL runtime for this Radeon card."]
 
 
-def fetch_orca_debs() -> list[Path]:
-    """Download the 19.50 driver archive and keep only the ORCA OpenCL packages."""
-    archive = AMD_LEGACY_DIR / "amdgpu-pro-19.50.tar.xz"
-    _download_orca_archive(archive)
+def fetch_orca_debs(runtime: str | None = None) -> list[Path]:
+    """Download the chosen ORCA driver archive and keep only the OpenCL packages."""
+    chosen = runtime or chosen_pre_polaris_runtime()
+    release = ORCA_RELEASES.get(chosen)
+    if release is None:
+        raise RuntimeInstallError("The chosen OpenCL runtime is not an ORCA release.")
+    archive = AMD_LEGACY_DIR / f"amdgpu-pro-{chosen}.tar.xz"
+    _download_orca_archive(archive, release, chosen)
     found: list[Path] = []
     with tarfile.open(archive, "r:xz") as tar:
-        for name, digest in ORCA_AMD_PACKAGES:
-            member = tar.getmember(f"{AMD_ORCA_DIR}/{name}")
+        for name, digest in release["packages"]:
+            member = tar.getmember(f"{release['directory']}/{name}")
             if not member.isfile():
-                raise RuntimeInstallError("The AMD 19.50 archive did not contain the ORCA OpenCL packages.")
+                raise RuntimeInstallError(f"The AMD {chosen} archive did not contain the ORCA OpenCL packages.")
             extracted = tar.extractfile(member)
             if extracted is None:
-                raise RuntimeInstallError("The AMD 19.50 archive did not contain the ORCA OpenCL packages.")
+                raise RuntimeInstallError(f"The AMD {chosen} archive did not contain the ORCA OpenCL packages.")
             blob = extracted.read()
             if hashlib.sha256(blob).hexdigest() != digest:
                 raise RuntimeInstallError("The AMD ORCA OpenCL package did not match its checksum.")
@@ -414,10 +524,10 @@ def fetch_orca_debs() -> list[Path]:
     return found
 
 
-def _download_orca_archive(dest: Path) -> None:
+def _download_orca_archive(dest: Path, release: dict, runtime: str) -> None:
     request = urllib.request.Request(
-        AMD_ORCA_URL,
-        headers={"User-Agent": "solfleet", "Referer": AMD_ORCA_REFERER},
+        release["url"],
+        headers={"User-Agent": "solfleet", "Referer": release["referer"]},
     )
     digest = hashlib.sha256()
     try:
@@ -429,10 +539,10 @@ def _download_orca_archive(dest: Path) -> None:
                 digest.update(chunk)
                 out.write(chunk)
     except OSError as exc:
-        raise RuntimeInstallError("The AMD 19.50 OpenCL archive could not be downloaded.") from exc
-    if digest.hexdigest() != AMD_ORCA_SHA256:
+        raise RuntimeInstallError(f"The AMD {runtime} OpenCL archive could not be downloaded.") from exc
+    if digest.hexdigest() != release["sha256"]:
         dest.unlink(missing_ok=True)
-        raise RuntimeInstallError("The AMD 19.50 OpenCL archive did not match its checksum.")
+        raise RuntimeInstallError(f"The AMD {runtime} OpenCL archive did not match its checksum.")
 
 
 def _finish_legacy_opencl() -> None:

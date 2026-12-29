@@ -313,6 +313,12 @@ function renderMachine(machine, openLogs) {
     ? "Controller " + machine.controller_version
     : "Controller version not reported.";
   title.append(version);
+  if (machine.amd_opencl_runtime) {
+    const runtime = document.createElement("p");
+    runtime.className = "controller-version";
+    runtime.textContent = "OpenCL " + machine.amd_opencl_runtime;
+    title.append(runtime);
+  }
   const presence = document.createElement("p");
   presence.className = "presence";
   const lamp = document.createElement("span");
@@ -653,6 +659,15 @@ function render(data) {
     form.gpu_enabled.checked = setup.gpu_enabled;
     form.allow_concurrent_cpu_gpu.checked = setup.allow_concurrent_cpu_gpu;
     form.wifi_ssid.value = setup.wifi_ssid || "";
+    const runtime = form.amd_opencl_runtime;
+    runtime.replaceChildren();
+    for (const choice of setup.amd_opencl_runtimes || []) {
+      const option = document.createElement("option");
+      option.value = choice.version;
+      option.textContent = choice.label;
+      runtime.append(option);
+    }
+    runtime.value = setup.amd_opencl_runtime || "19.50";
     const names = { XMR: "Monero", RVN: "Ravencoin", ZANO: "Zano" };
     const set = Object.entries(setup.wallets_set || []).filter(([, on]) => on).map(([coin]) => names[coin] || coin);
     $("wallet-state").textContent = set.length ? "Saved in the app: " + set.join(", ") + "." : "No wallets saved yet.";
@@ -702,6 +717,7 @@ $("client-setup").addEventListener("submit", async (event) => {
     gpu_enabled: form.gpu_enabled.checked,
     allow_concurrent_cpu_gpu: form.allow_concurrent_cpu_gpu.checked,
     wifi_ssid: form.wifi_ssid.value.trim(),
+    amd_opencl_runtime: form.amd_opencl_runtime.value,
   };
   if (form.wifi_password.value) body.wifi_password = form.wifi_password.value;
   try {

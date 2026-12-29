@@ -43,6 +43,7 @@ def test_flash_plan_keeps_secrets_out_of_the_installer(tmp_path):
     assert "solfleet-randomx-recover" in sudoers
     assert "solfleet-client-update" in sudoers
     assert "solfleet-gpu-clocks" in sudoers
+    assert "solfleet-install-runtime" in sudoers
     unit = (out / "payload" / "solfleet-miner.service").read_text(encoding="utf-8")
     assert "User=ssmf" in unit
     assert "Restart=always" in unit
@@ -115,7 +116,7 @@ def test_repository_is_a_home_assistant_addon():
     assert "COPY src" in dockerfile
     assert (repo / "src" / "solfleet" / "cli.py").is_file()
     assert (repo / "run.sh").is_file()
-    assert 'version: "0.2.77"' in (repo / "config.yaml").read_text(encoding="utf-8")
+    assert 'version: "0.2.78"' in (repo / "config.yaml").read_text(encoding="utf-8")
 
 
 def test_stage_addon_is_buildable(tmp_path):

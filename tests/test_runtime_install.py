@@ -65,11 +65,14 @@ def test_runtime_checks_match_the_tools_the_miner_needs():
     gpu = "Device Type: CL_DEVICE_TYPE_GPU\nDevice Vendor: Advanced Micro Devices, Inc.\n"
     pal = gpu + "Driver Version: 3380.4 (PAL,HSAIL)\n"
     orca = gpu + "Driver Version: 3004.6\n"
-    assert not amd_runtime_ready(tonga, gpu, "", "22.40-1580631.22.04")
-    assert not amd_runtime_ready(tonga, pal, "", "19.50-967956")
-    assert not amd_runtime_ready(tonga, gpu + "Driver Version: 3224.4\n", "", "21.20-1271047")
-    assert not amd_runtime_ready(tonga, gpu + "Driver Version: 3188.4\n", "", "20.45-1188099")
-    assert amd_runtime_ready(tonga, orca, "", "19.50-967956")
+    assert not amd_runtime_ready(tonga, gpu, "", "22.40-1580631.22.04", "19.50")
+    assert not amd_runtime_ready(tonga, pal, "", "19.50-967956", "19.50")
+    assert not amd_runtime_ready(tonga, gpu + "Driver Version: 3224.4\n", "", "21.20-1271047", "19.50")
+    assert not amd_runtime_ready(tonga, gpu + "Driver Version: 3188.4\n", "", "20.45-1188099", "19.50")
+    assert amd_runtime_ready(tonga, orca, "", "19.50-967956", "19.50")
+    assert amd_runtime_ready(tonga, gpu + "Driver Version: 3224.4\n", "", "21.20-1271047", "21.20")
+    assert amd_runtime_ready(tonga, pal, "", "23.20-1664987.22.04", "23.20")
+    assert not amd_runtime_ready(tonga, pal, "", "23.20-1664987.22.04", "19.50")
     assert amd_runtime_ready(polaris, pal, "", "")
 
 
@@ -188,7 +191,7 @@ def test_r9_380_gets_the_orca_amd_opencl_runtime(tmp_path, monkeypatch):
     deb = tmp_path / "debs" / "opencl-orca-amdgpu-pro-icd_19.50-967956_amd64.deb"
     monkeypatch.setattr(runtime_install, "AMD_LEGACY_DIR", tmp_path / "debs")
 
-    def fetch():
+    def fetch(runtime=None):
         deb.parent.mkdir(parents=True, exist_ok=True)
         deb.write_bytes(b"orca-deb")
         return [deb]
@@ -232,6 +235,53 @@ def test_r9_380_gets_the_orca_amd_opencl_runtime(tmp_path, monkeypatch):
     )
     assert ["amdgpu-install", "-y", "--usecase=opencl", "--no-dkms"] not in calls
     assert any("19.50" in note for note in notes)
+    assert any("GPU runtime is ready." in note for note in notes)
+
+
+def test_r9_380_installs_the_opencl_runtime_chosen_in_the_app(tmp_path, monkeypatch):
+    choice = tmp_path / "applied.yaml"
+    choice.write_text("amd_opencl_runtime: '21.20'\n", encoding="utf-8")
+    monkeypatch.setattr(runtime_install, "APPLIED_SETUP", choice)
+    deb = tmp_path / "debs" / "opencl-orca-amdgpu-pro-icd_21.20-1271047_amd64.deb"
+    monkeypatch.setattr(runtime_install, "AMD_LEGACY_DIR", tmp_path / "debs")
+
+    def fetch(runtime=None):
+        assert runtime == "21.20"
+        deb.parent.mkdir(parents=True, exist_ok=True)
+        deb.write_bytes(b"orca-deb")
+        return [deb]
+
+    monkeypatch.setattr(runtime_install, "fetch_orca_debs", fetch)
+    installed = {"version": "19.50-967956"}
+
+    def run(argv):
+        if argv[0] == "dpkg-query":
+            return installed["version"]
+        if argv[:3] == ["apt-get", "install", "-y"] and "--allow-downgrades" in argv:
+            installed["version"] = "21.20-1271047"
+        if argv[0] == "clinfo" and installed["version"].startswith("21.20"):
+            return (
+                "Device Type: CL_DEVICE_TYPE_GPU\n"
+                "Device Vendor: Advanced Micro Devices, Inc.\n"
+                "Driver Version: 3224.4\n"
+            )
+        if argv[0] == "clinfo":
+            return (
+                "Device Type: CL_DEVICE_TYPE_GPU\n"
+                "Device Vendor: Advanced Micro Devices, Inc.\n"
+                "Driver Version: 3004.6\n"
+            )
+        return ""
+
+    notes = install_runtime(
+        lspci="01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Tonga PRO [Radeon R9 285/380]\n",
+        run=run,
+        download=lambda url: b"",
+        stamp_path=tmp_path / "stamp.json",
+        reboot=False,
+    )
+    assert installed["version"] == "21.20-1271047"
+    assert any("21.20" in note for note in notes)
     assert any("GPU runtime is ready." in note for note in notes)
 
 
@@ -363,9 +413,9 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     bundle = build_update_bundle()
-    assert _bundle_version(bundle) == "0.2.77"
+    assert _bundle_version(bundle) == "0.2.78"
     version = apply_update_bundle(bundle, root=root)
-    assert version == "0.2.77"
+    assert version == "0.2.78"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "usr/local/sbin/solfleet-tune-randomx").is_file()
     assert (root / "usr/local/sbin/solfleet-ignore-lid").is_file()
