@@ -6,8 +6,8 @@ new driver will only load after boot. A Maxwell, Pascal, or Volta card gets
 the proprietary 580 driver, because a newer branch or the open module will
 not attach to it. A Radeon card older than Vega gets AMD's legacy OpenCL
 runtime, because the current ROCm runtime does not drive those cards. A
-card older than Polaris gets the 21.20 ORCA runtime, which WildRig reports
-as driver 3224. The later legacy packages are the PAL driver, which WildRig
+card older than Polaris gets the 20.45 ORCA runtime, which WildRig reports
+as driver 3188. The later legacy packages are the PAL driver, which WildRig
 reports as 3380. A working runtime is left alone.
 """
 
@@ -26,22 +26,22 @@ from pathlib import Path
 STAMP = Path("/var/lib/solfleet/runtime-install.json")
 AMD_INDEX = "https://repo.radeon.com/amdgpu-install/"
 AMD_LEGACY_INDEX = "https://repo.radeon.com/amdgpu/5.7.1/ubuntu/"
-# A card older than Polaris stays on the 21.20 ORCA runtime.
-# WildRig reports that driver as 3224.
-DEFAULT_PRE_POLARIS_RUNTIME = "21.20"
+# A card older than Polaris stays on the 20.45 ORCA runtime.
+# WildRig reports that driver as 3188. Kernel 3 on 21.20 ignored every share.
+DEFAULT_PRE_POLARIS_RUNTIME = "20.45"
 PRE_POLARIS_OPENCL = DEFAULT_PRE_POLARIS_RUNTIME
 ORCA_RELEASE = {
-    "url": "https://drivers.amd.com/drivers/linux/amdgpu-pro-21.20-1271047-ubuntu-20.04.tar.xz",
-    "referer": "https://www.amd.com/en/support/kb/release-notes/rn-amdgpu-unified-linux-21-20.html",
-    "sha256": "8ea051de8c9c6814eb45ce18d102e639bb6edb5786e948b50c5105e3e21978f9",
-    "directory": "amdgpu-pro-21.20-1271047-ubuntu-20.04",
+    "url": "https://drivers.amd.com/drivers/linux/amdgpu-pro-20.45-1188099-ubuntu-20.04.tar.xz",
+    "referer": "https://www.amd.com/en/support/kb/release-notes/rn-amdgpu-unified-linux-20-45.html",
+    "sha256": "a4040db7822cde36c0783912428e1b4897ecdacb9b3d21d716357dae6e4fc6b7",
+    "directory": "amdgpu-pro-20.45-1188099-ubuntu-20.04",
     "packages": (
-        ("amdgpu-core_21.20-1271047_all.deb", "9933e21ff0c42b8ef8e51dd79e7db427430e27a89572de2cf5ea50346cba0187"),
-        ("amdgpu-pro-core_21.20-1271047_all.deb", "234b6fe7a6ffbaaa4ae8130308e0240582e8716345c68b0367e35592ae91b95c"),
-        ("libdrm-amdgpu-common_1.0.0-1271047_all.deb", "30cb6198b8c8325390e3c52f4b7402e88bfd23f5e1605a8a1d782569c553bc86"),
-        ("libdrm2-amdgpu_2.4.100-1271047_amd64.deb", "b0f89f49d32bb863c8090e617fce350331b855a6fe04b308fe7860711b618d40"),
-        ("libdrm-amdgpu-amdgpu1_2.4.100-1271047_amd64.deb", "311d4e4f1c5e03594a084a4b83629e90747e43ed293cd8dcc0ceb24b13619a65"),
-        ("opencl-orca-amdgpu-pro-icd_21.20-1271047_amd64.deb", "b08a01f4815bc9918ec1e62ca6e3e4b9275295dd69daec0a5204740768fc2030"),
+        ("amdgpu-core_20.45-1188099_all.deb", "e4858422f2d3532e7bc14a2316cd6a1c31b0fdb8391ea0d4642bbdc7d4196a42"),
+        ("amdgpu-pro-core_20.45-1188099_all.deb", "2ca4e3c81a4c773f56175704eab2086b1b0a3d7988f3902d562e1e7a33c75ad6"),
+        ("libdrm-amdgpu-common_1.0.0-1188099_all.deb", "689ecf25810a7c035b8adb8b43d2b455b3934a2ee8bbaf096575b1d33dfdbd62"),
+        ("libdrm2-amdgpu_2.4.100-1188099_amd64.deb", "11773b38d047611224d3fda03ccd2e7a8022d09bc35b9c334d13cd7a1e3be0e8"),
+        ("libdrm-amdgpu-amdgpu1_2.4.100-1188099_amd64.deb", "341cca0cbb7862128215c4e1f672b5492d4890baa6ac0574c566abe77cd7e11a"),
+        ("opencl-orca-amdgpu-pro-icd_20.45-1188099_amd64.deb", "20a832f944fa65c2ca44402a8d07a6f9c5cffd9a8b1fa93abbfa0efa0904de59"),
     ),
 }
 AMD_LEGACY_DIR = Path("/tmp/solfleet-amd-legacy")
@@ -399,22 +399,22 @@ def _install_amd_orca(run) -> list[str]:
     _finish_legacy_opencl()
     run(["ldconfig"])
     run(["usermod", "-aG", "render,video", "ssmf"])
-    return ["Installed the AMD 21.20 ORCA OpenCL runtime for this Radeon card."]
+    return ["Installed the AMD 20.45 ORCA OpenCL runtime for this Radeon card."]
 
 
 def fetch_orca_debs() -> list[Path]:
-    """Download the 21.20 ORCA driver archive and keep only the OpenCL packages."""
-    archive = AMD_LEGACY_DIR / "amdgpu-pro-21.20.tar.xz"
+    """Download the 20.45 ORCA driver archive and keep only the OpenCL packages."""
+    archive = AMD_LEGACY_DIR / "amdgpu-pro-20.45.tar.xz"
     _download_orca_archive(archive)
     found: list[Path] = []
     with tarfile.open(archive, "r:xz") as tar:
         for name, digest in ORCA_RELEASE["packages"]:
             member = tar.getmember(f"{ORCA_RELEASE['directory']}/{name}")
             if not member.isfile():
-                raise RuntimeInstallError("The AMD 21.20 archive did not contain the ORCA OpenCL packages.")
+                raise RuntimeInstallError("The AMD 20.45 archive did not contain the ORCA OpenCL packages.")
             extracted = tar.extractfile(member)
             if extracted is None:
-                raise RuntimeInstallError("The AMD 21.20 archive did not contain the ORCA OpenCL packages.")
+                raise RuntimeInstallError("The AMD 20.45 archive did not contain the ORCA OpenCL packages.")
             blob = extracted.read()
             if hashlib.sha256(blob).hexdigest() != digest:
                 raise RuntimeInstallError("The AMD ORCA OpenCL package did not match its checksum.")
@@ -440,10 +440,10 @@ def _download_orca_archive(dest: Path) -> None:
                 digest.update(chunk)
                 out.write(chunk)
     except OSError as exc:
-        raise RuntimeInstallError("The AMD 21.20 OpenCL archive could not be downloaded.") from exc
+        raise RuntimeInstallError("The AMD 20.45 OpenCL archive could not be downloaded.") from exc
     if digest.hexdigest() != ORCA_RELEASE["sha256"]:
         dest.unlink(missing_ok=True)
-        raise RuntimeInstallError("The AMD 21.20 OpenCL archive did not match its checksum.")
+        raise RuntimeInstallError("The AMD 20.45 OpenCL archive did not match its checksum.")
 
 
 def _finish_legacy_opencl() -> None:
