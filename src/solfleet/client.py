@@ -527,7 +527,7 @@ class Controller:
         return version.strip() or None
 
     def _maybe_switch_opencl_runtime(self) -> bool:
-        """Install the 20.45 ORCA runtime when this PC has an older Radeon card."""
+        """Install the 19.50 ORCA runtime when this PC has an older Radeon card."""
         if self.settings.simulate or self.settings.fixture:
             return False
         wanted = DEFAULT_PRE_POLARIS_RUNTIME
