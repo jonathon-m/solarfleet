@@ -250,12 +250,12 @@ def test_older_machine_yaml_launches_the_installed_srbminer(tmp_path, monkeypatc
     assert "srbminer" in installed_miners(settings)
 
 
-def test_an_older_wildrig_path_launches_wildrig_multi():
+def test_an_older_wildrig_path_launches_wildrig_ng():
     from solfleet.client import miner_binary
 
     settings = _settings()
-    settings.miner_binaries = {"wildrig": "/usr/local/bin/wildrig-ng"}
-    assert miner_binary(settings, "wildrig") == "/usr/local/bin/wildrig-multi"
+    settings.miner_binaries = {"wildrig": "/usr/local/bin/wildrig-multi"}
+    assert miner_binary(settings, "wildrig") == "/usr/local/bin/wildrig-ng"
 
 
 def test_an_update_request_starts_the_controller_update(monkeypatch):

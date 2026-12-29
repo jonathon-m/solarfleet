@@ -23,8 +23,8 @@ XMRIG_SHA256 = "1357440946eff0ee02042473c2da96b0543f88ba4e45d9abde62ec7eb428ccdb
 XMRIG_BINARY_SHA256 = "d4eeeea12d4c0f2e9e5c1e5421c7993f2627af00521465c9ad942457e519888c"
 SRBMINER_SHA256 = "556c3dda1d901d454683521e2a6e2ae4df4f221bf274b15e7ed5dc402cda1ede"
 SRBMINER_BINARY_SHA256 = "d0f3b8bf1aa20287db93fb4b34f88df7744ade0d5ec638b73aaa8bfc8806a7ea"
-WILDRIG_SHA256 = "7308c95f7c8c4c0d82aade61bb4ab3366decae2b9d04ac47b8c1dc6d1bdd2c44"
-WILDRIG_BINARY_SHA256 = "002cd29c6b890a4159b5933260e7db57d8808e540804466b3b7b80814083011b"
+WILDRIG_SHA256 = "4afbf32ac83bbb30686f64b9a6ae90bc88ecf70c1641180b671d570d27a3d701"
+WILDRIG_BINARY_SHA256 = "72972a78e9c656ea21bc753d99d3e15fc337d246ee15b23bc16889c4fcb1c6b9"
 MAX_ARCHIVE_BYTES = 40_000_000
 MAX_BINARY_BYTES = 80_000_000
 
@@ -65,12 +65,12 @@ X86_64 = (
     ),
     Release(
         miner="wildrig",
-        version="0.52.3",
-        url="https://github.com/andru-kun/wildrig-multi/releases/download/0.52.3/wildrig-multi-linux-0.52.3.tar.gz",
+        version="1.0.16",
+        url="https://github.com/andru-kun/wildrig-ng/releases/download/1.0.16/wildrig-ng-linux-1.0.16.tar.gz",
         sha256=WILDRIG_SHA256,
         binary_sha256=WILDRIG_BINARY_SHA256,
-        binary_name="wildrig-multi",
-        dest_name="wildrig-multi",
+        binary_name="wildrig-ng",
+        dest_name="wildrig-ng",
     ),
 )
 

@@ -228,19 +228,14 @@ def build_wildrig(
         *login,
         "--gpu-list",
         ",".join(str(index) for index in devices),
-        # Kernel 2 is WildRig's default ProgPoW kernel on cards older than Vega.
-        # On the 21.20 ORCA driver it aborted with free(): invalid size.
-        # On the 20.45 ORCA driver it aborted with double free or corruption.
-        # The card stays on kernel 2 so that kernel can be rebuilt and tried again.
-        "--progpow-kernel",
-        "2",
+        # NG prints a dashboard unless plain logs are requested. The controller
+        # reads the plain log. --no-watchdog leaves a failed GPU stopped.
+        "--ui-plain",
+        "--ui-no-color",
+        "--ui-print-time",
+        "10",
+        "--no-watchdog",
     ]
-    # WildRig splits the ProgPoW DAG into two parts by default. On the R9 380
-    # the 21.20 ORCA run aborted with free(): invalid size as soon as that DAG
-    # was built. --no-dag-split keeps the DAG in one piece.
-    if algorithm == "progpow_zano":
-        argv.append("--no-dag-split")
-    argv.extend(["--no-color", "--print-time", "10"])
     return argv
 
 
