@@ -106,15 +106,15 @@ class HttpTransport:
 MINER_BINARIES = {
     "xmrig": "/usr/local/bin/xmrig",
     "srbminer": "/usr/local/bin/SRBMiner-MULTI",
-    "wildrig": "/usr/local/bin/wildrig-multi",
+    "wildrig": "/usr/local/bin/wildrig-ng",
 }
 
 
 def miner_binary(settings: ClientSettings, name: str) -> str:
     """Return the miner path. An older machine.yaml may omit a miner added later."""
     configured = settings.miner_binaries.get(name)
-    # 0.2.81 and 0.2.82 recorded WildRig NG. That build hashed and ignored every share.
-    if name == "wildrig" and configured == "/usr/local/bin/wildrig-ng":
+    # 0.2.83 recorded WildRig Multi. Kernel 2 aborted after the DAG on this card.
+    if name == "wildrig" and configured == "/usr/local/bin/wildrig-multi":
         configured = MINER_BINARIES["wildrig"]
     if configured:
         return configured
