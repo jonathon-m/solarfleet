@@ -299,7 +299,7 @@ class Controller:
             self._shutdown()
             self.state = "idle"
         elif action == "start":
-            clock_error = self._raise_gpu_clocks()
+            clock_error = self._reset_gpu_clocks()
             launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
             if self._recover_1gb_pages():
                 launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
@@ -365,7 +365,8 @@ class Controller:
                 waiting.append(f"{name} has not reported a rate. {detail}")
         return " ".join(waiting) or None
 
-    def _raise_gpu_clocks(self) -> str | None:
+    def _reset_gpu_clocks(self) -> str | None:
+        """Return the GPU to automatic clocks before the miner starts."""
         if self.settings.simulate or self.settings.fixture:
             return None
         chosen = self.selection.chosen if self.selection else []
@@ -376,17 +377,17 @@ class Controller:
             return missing
         try:
             result = subprocess.run(
-                ["sudo", "-n", "/usr/local/sbin/solfleet-gpu-clocks", "raise"],
+                ["sudo", "-n", "/usr/local/sbin/solfleet-gpu-clocks", "restore"],
                 check=False,
                 capture_output=True,
                 text=True,
             )
         except OSError as exc:
-            return f"Could not raise the GPU clocks: {exc}"
+            return f"Could not reset the GPU clocks: {exc}"
         if result.returncode != 0:
             detail = (result.stderr or result.stdout or "the clock helper failed").strip()
-            return f"Could not raise the GPU clocks. {detail}"
-        self._clocks_raised = True
+            return f"Could not reset the GPU clocks. {detail}"
+        self._clocks_raised = False
         return None
 
     def _install_clock_helper(self) -> str | None:
