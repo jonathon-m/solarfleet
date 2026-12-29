@@ -147,6 +147,15 @@ WILDRIG_MULTI_ACCEPTED = re.compile(
 ZANO_RATE_CEILING_HS = 2e9
 ZANO_HASH_HS = {"H/s": 1.0, "kH/s": 1e3, "MH/s": 1e6, "GH/s": 1e9, "TH/s": 1e12}
 ZANO_NOT_MINING = "The GPU is not mining Zano. The pool has accepted no shares."
+# glibc prints these and aborts. They are the last line of a crashed miner, not a mining status.
+ALLOCATOR_ABORT = re.compile(
+    r"(?:free\(\):\s*invalid (?:size|pointer|next size)"
+    r"|double free or corruption"
+    r"|malloc\(\):"
+    r"|munmap_chunk\(\)"
+    r"|corrupted size vs\. prev_size)",
+    re.IGNORECASE,
+)
 
 
 def build_srbminer(
@@ -219,13 +228,11 @@ def build_wildrig(
         *login,
         "--gpu-list",
         ",".join(str(index) for index in devices),
-        # On the PAL driver, kernel 1 and kernel 2 both reported impossible rates
-        # and submitted no shares. On the 21.20 ORCA driver, kernel 1 compiled,
-        # built the DAG, and then stayed at n/a MH/s and about 55 W. Kernel 2 is
-        # WildRig's default ProgPoW kernel on pre-Vega cards, and it has not been
-        # run on that ORCA driver.
+        # On the 21.20 ORCA driver, kernel 1 compiled, built the DAG, and stayed
+        # up at n/a MH/s. Kernel 2 then aborted with free(): invalid size and
+        # double free or corruption. Kernel 1 is the kernel that stays running.
         "--progpow-kernel",
-        "2",
+        "1",
         "--no-color",
         "--print-time",
         "10",
@@ -366,6 +373,19 @@ def _wildrig_zano_not_mining(miner: ManagedMiner) -> bool:
     return miner.shares_accepted < 1 and (miner.saw_rate_line or miner.saw_accepted)
 
 
+def allocator_abort(line: str) -> bool:
+    """True when a line is glibc aborting the process after heap corruption."""
+    return bool(line and ALLOCATOR_ABORT.search(line))
+
+
+def miner_crash_reason(coin_name: str, line: str) -> str:
+    """Turn a bare allocator abort into a sentence that names the miner."""
+    text = (line or "").strip()
+    if allocator_abort(text) and "miner stopped" not in text.lower():
+        return f"The {coin_name} miner stopped. {text}"
+    return text
+
+
 def routine_miner_line(line: str) -> bool:
     """True when a miner line is progress output, not a reason the rate is missing."""
     if not line or MINER_LOG.match(line) or WILDRIG_LOG.match(line):
@@ -480,7 +500,8 @@ class ManagedMiner:
                 code = self.proc.poll()
         if code not in (None, -signal.SIGTERM, -signal.SIGKILL):
             self.crashed = True
-            self.failure = self._problem or self._last_line or f"{self.choice.coin_name} miner stopped."
+            raw = self._problem or self._last_line or f"{self.choice.coin_name} miner stopped."
+            self.failure = miner_crash_reason(self.choice.coin_name, raw)
 
     def stop(self, grace: float = 8) -> None:
         if self.proc.poll() is not None:
@@ -503,6 +524,9 @@ class MinerSupervisor:
     def __init__(self) -> None:
         self.miners: dict[str, ManagedMiner] = {}
         self._kept_logs: dict[str, dict] = {}
+        # A heap abort will happen again on the next launch. Hold that workload
+        # until mining stops, instead of restarting the crashed miner every poll.
+        self._held: dict[str, str] = {}
 
     def any_running(self) -> bool:
         return any(miner.running for miner in self.miners.values())
@@ -518,10 +542,15 @@ class MinerSupervisor:
             if workload_id not in wanted or not miner.running:
                 if not miner.running and miner.failure:
                     error = miner.failure
+                    if allocator_abort(miner.failure):
+                        self._held[workload_id] = miner.failure
                 miner.stop()
                 self._remember_log(miner)
                 del self.miners[workload_id]
         for workload_id, choice in wanted.items():
+            if workload_id in self._held:
+                error = self._held[workload_id]
+                continue
             current = self.miners.get(workload_id)
             if current is not None and current.running:
                 continue
@@ -541,6 +570,7 @@ class MinerSupervisor:
             miner.stop()
             self._remember_log(miner)
         self.miners.clear()
+        self._held.clear()
 
     def logs(self) -> list[dict]:
         rows = []

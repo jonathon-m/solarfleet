@@ -371,6 +371,33 @@ def test_share_stats_line_is_not_shown_as_the_ravencoin_rate(tmp_path):
     assert "Share stats" not in (card["workloads"][0].get("detail") or "")
 
 
+def test_allocator_abort_is_shown_as_a_miner_stop(tmp_path):
+    service = _app(tmp_path)[1]
+    service.register("rig-a", name="A", nominal_watts=200, origin="client")
+    service.machines["rig-a"].last_seen = utcnow()
+    service.ingest_status(
+        "rig-a",
+        {
+            "machine_id": "rig-a",
+            "name": "A",
+            "state": "mining",
+            "controller_version": "0.2.73",
+            "controller_healthy": True,
+            "error": "free(): invalid size",
+            "miner_logs": [
+                {
+                    "coin": "ZANO",
+                    "coin_name": "Zano",
+                    "lines": ["free(): invalid size"],
+                }
+            ],
+            "workloads": [],
+        },
+    )
+    card = service.overview()["machines"][0]
+    assert card["error"] == "The miner stopped. free(): invalid size"
+
+
 def test_wildrig_footer_is_not_shown_as_the_zano_error(tmp_path):
     service = _app(tmp_path)[1]
     service.register("rig-a", name="A", nominal_watts=200, origin="client")

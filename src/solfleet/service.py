@@ -26,7 +26,13 @@ from solfleet.provisioning import (
     restore_profile,
     update_profile,
 )
-from solfleet.miners import ZANO_NOT_MINING, routine_miner_line, wildrig_zano_without_share, zano_rate_is_real
+from solfleet.miners import (
+    ZANO_NOT_MINING,
+    allocator_abort,
+    routine_miner_line,
+    wildrig_zano_without_share,
+    zano_rate_is_real,
+)
 from solfleet.selection import select_workloads
 from solfleet.wol import canonical_mac, send_magic_packet
 
@@ -1170,6 +1176,8 @@ def _plain_workload(item: object) -> object:
 def _plain_rate_error(error: object, logs: object = None) -> object:
     if not isinstance(error, str):
         return error
+    if allocator_abort(error) and "miner stopped" not in error.lower():
+        return f"The miner stopped. {error.strip()}"
     if "share stats" in error.lower():
         head = error.split("[", 1)[0].strip()
         note = "SRBMiner is running. The share-stats line is not a hashrate."

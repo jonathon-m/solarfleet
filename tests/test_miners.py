@@ -15,6 +15,8 @@ from solfleet.miners import (
     waiting_detail,
     wildrig_zano_without_share,
     zano_rate_is_real,
+    allocator_abort,
+    miner_crash_reason,
 )
 from solfleet.models import WorkloadChoice
 
@@ -141,6 +143,51 @@ def test_srbminer_is_given_a_terminal_so_it_keeps_running(tmp_path):
     assert miner.running is False
 
 
+def test_allocator_abort_names_the_miner_and_is_not_relaunched(tmp_path):
+    script = tmp_path / "abort-wildrig"
+    script.write_text(
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "print('free(): invalid size', flush=True)\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    choice = WorkloadChoice(
+        workload_id="zano-progpow",
+        coin="ZANO",
+        coin_name="Zano",
+        algorithm="progpow_zano",
+        miner="wildrig",
+        device_class="amd",
+        hashrate=5,
+        hashrate_unit="MH/s",
+        score_usd_per_day=0.1,
+        estimated_draw_watts=160,
+        devices_label="R9 380",
+        using_default_estimate=False,
+        reason="test",
+        device_indices=[0],
+    )
+    supervisor = MinerSupervisor()
+    supervisor.miners[choice.workload_id] = ManagedMiner(choice, [str(script)])
+    for _ in range(40):
+        miner = supervisor.miners[choice.workload_id]
+        if miner.failure:
+            break
+        time.sleep(0.05)
+    error = supervisor.reconcile([choice], lambda _choice: [str(script)])
+    assert error == "The Zano miner stopped. free(): invalid size"
+    assert choice.workload_id not in supervisor.miners
+    assert allocator_abort("double free or corruption (out)")
+    assert miner_crash_reason("Zano", "double free or corruption (out)") == (
+        "The Zano miner stopped. double free or corruption (out)"
+    )
+    supervisor.stop_all()
+    assert supervisor.reconcile([choice], lambda _choice: [str(script)]) is None
+    supervisor.stop_all()
+
+
 def test_a_silent_srbminer_exit_is_reported(tmp_path):
     script = tmp_path / "dead-srbminer"
     script.write_text(
@@ -194,7 +241,7 @@ def test_wildrig_starts_progpowz_on_the_selected_card():
     assert argv[argv.index("--pass") + 1] == "shed"
     assert "--worker" not in argv
     assert argv[argv.index("--gpu-list") + 1] == "1"
-    assert argv[argv.index("--progpow-kernel") + 1] == "2"
+    assert argv[argv.index("--progpow-kernel") + 1] == "1"
     assert "--print-time" in argv
     assert "--ui-plain" not in argv
     assert parse_hashrate("10s:                  8.12 Mh/s              120 W      Accepted: 3 [100.00%]") == (
