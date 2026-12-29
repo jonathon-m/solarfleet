@@ -228,11 +228,11 @@ def build_wildrig(
         *login,
         "--gpu-list",
         ",".join(str(index) for index in devices),
-        # On the 21.20 ORCA driver, kernel 1 compiled, built the DAG, and stayed
-        # up at n/a MH/s. Kernel 2 then aborted with free(): invalid size and
-        # double free or corruption. Kernel 1 is the kernel that stays running.
+        # Kernel 2 is WildRig's default ProgPoW kernel on cards older than Vega.
+        # On the 21.20 ORCA driver it aborted once with free(): invalid size.
+        # The card stays on kernel 2 so that kernel can be rebuilt and tried again.
         "--progpow-kernel",
-        "1",
+        "2",
         "--no-color",
         "--print-time",
         "10",
