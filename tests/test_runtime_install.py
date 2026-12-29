@@ -407,9 +407,9 @@ def test_client_update_requires_the_fleet_token_and_carries_the_runtime_installe
 
     root = tmp_path / "root"
     bundle = build_update_bundle()
-    assert _bundle_version(bundle) == "0.2.82"
+    assert _bundle_version(bundle) == "0.2.83"
     version = apply_update_bundle(bundle, root=root)
-    assert version == "0.2.82"
+    assert version == "0.2.83"
     assert (root / "usr/local/sbin/solfleet-install-runtime").is_file()
     assert (root / "usr/local/sbin/solfleet-tune-randomx").is_file()
     assert (root / "usr/local/sbin/solfleet-ignore-lid").is_file()
@@ -451,12 +451,12 @@ def test_update_records_a_miner_path_missing_from_an_older_machine_file(tmp_path
     assert ensure_miner_paths(path) is True
     text = path.read_text(encoding="utf-8")
     assert "srbminer: /usr/local/bin/SRBMiner-MULTI" in text
-    assert "wildrig: /usr/local/bin/wildrig-ng" in text
+    assert "wildrig: /usr/local/bin/wildrig-multi" in text
     assert "xmrig: /usr/local/bin/xmrig" in text
     assert ensure_miner_paths(path) is False
     path.write_text(
-        "machine_id: rig-live\nminers:\n  xmrig: /usr/local/bin/xmrig\n  wildrig: /usr/local/bin/wildrig-multi\n",
+        "machine_id: rig-live\nminers:\n  xmrig: /usr/local/bin/xmrig\n  wildrig: /usr/local/bin/wildrig-ng\n",
         encoding="utf-8",
     )
     assert ensure_miner_paths(path) is True
-    assert "wildrig: /usr/local/bin/wildrig-ng" in path.read_text(encoding="utf-8")
+    assert "wildrig: /usr/local/bin/wildrig-multi" in path.read_text(encoding="utf-8")

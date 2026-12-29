@@ -106,15 +106,15 @@ class HttpTransport:
 MINER_BINARIES = {
     "xmrig": "/usr/local/bin/xmrig",
     "srbminer": "/usr/local/bin/SRBMiner-MULTI",
-    "wildrig": "/usr/local/bin/wildrig-ng",
+    "wildrig": "/usr/local/bin/wildrig-multi",
 }
 
 
 def miner_binary(settings: ClientSettings, name: str) -> str:
     """Return the miner path. An older machine.yaml may omit a miner added later."""
     configured = settings.miner_binaries.get(name)
-    # 0.2.67 through 0.2.80 recorded WildRig Multi. This controller starts WildRig NG.
-    if name == "wildrig" and configured == "/usr/local/bin/wildrig-multi":
+    # 0.2.81 and 0.2.82 recorded WildRig NG. That build hashed and ignored every share.
+    if name == "wildrig" and configured == "/usr/local/bin/wildrig-ng":
         configured = MINER_BINARIES["wildrig"]
     if configured:
         return configured
@@ -299,7 +299,7 @@ class Controller:
             self._shutdown()
             self.state = "idle"
         elif action == "start":
-            clock_error = self._reset_gpu_clocks()
+            clock_error = self._raise_gpu_clocks()
             launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
             if self._recover_1gb_pages():
                 launch_error = self.supervisor.reconcile(self.selection.chosen, self._argv)
@@ -365,8 +365,7 @@ class Controller:
                 waiting.append(f"{name} has not reported a rate. {detail}")
         return " ".join(waiting) or None
 
-    def _reset_gpu_clocks(self) -> str | None:
-        """Return the GPU to automatic clocks before the miner starts."""
+    def _raise_gpu_clocks(self) -> str | None:
         if self.settings.simulate or self.settings.fixture:
             return None
         chosen = self.selection.chosen if self.selection else []
@@ -377,17 +376,17 @@ class Controller:
             return missing
         try:
             result = subprocess.run(
-                ["sudo", "-n", "/usr/local/sbin/solfleet-gpu-clocks", "restore"],
+                ["sudo", "-n", "/usr/local/sbin/solfleet-gpu-clocks", "raise"],
                 check=False,
                 capture_output=True,
                 text=True,
             )
         except OSError as exc:
-            return f"Could not reset the GPU clocks: {exc}"
+            return f"Could not raise the GPU clocks: {exc}"
         if result.returncode != 0:
             detail = (result.stderr or result.stdout or "the clock helper failed").strip()
-            return f"Could not reset the GPU clocks. {detail}"
-        self._clocks_raised = False
+            return f"Could not raise the GPU clocks. {detail}"
+        self._clocks_raised = True
         return None
 
     def _install_clock_helper(self) -> str | None:

@@ -228,7 +228,7 @@ def test_a_silent_srbminer_exit_is_reported(tmp_path):
 
 def test_wildrig_starts_progpowz_on_the_selected_card():
     argv = build_wildrig(
-        "/usr/local/bin/wildrig-ng",
+        "/usr/local/bin/wildrig-multi",
         pool="au.lproute.com:8866",
         wallet="Zx" + "A" * 95,
         worker="shed",
@@ -241,13 +241,12 @@ def test_wildrig_starts_progpowz_on_the_selected_card():
     assert argv[argv.index("--pass") + 1] == "shed"
     assert "--worker" not in argv
     assert argv[argv.index("--gpu-list") + 1] == "1"
-    assert "--progpow-kernel" not in argv
-    assert "--no-dag-split" not in argv
-    assert "--ui-plain" in argv
-    assert argv[argv.index("--ui-print-time") + 1] == "10"
-    assert "--no-watchdog" in argv
+    assert argv[argv.index("--progpow-kernel") + 1] == "2"
+    assert "--no-dag-split" in argv
+    assert "--no-color" in argv
+    assert argv[argv.index("--print-time") + 1] == "10"
     kawpow = build_wildrig(
-        "/usr/local/bin/wildrig-ng",
+        "/usr/local/bin/wildrig-multi",
         pool="rvn.2miners.com:6060",
         wallet="R" + "A" * 33,
         worker="shed",
@@ -255,7 +254,9 @@ def test_wildrig_starts_progpowz_on_the_selected_card():
         algorithm="kawpow",
     )
     assert kawpow[kawpow.index("--worker") + 1] == "shed"
-    assert "--ui-plain" in kawpow
+    assert "--progpow-kernel" not in kawpow
+    assert "--no-dag-split" not in kawpow
+    assert "--no-color" in kawpow
     assert parse_hashrate("10s:                  8.12 Mh/s              120 W      Accepted: 3 [100.00%]") == (
         8.12,
         "MH/s",

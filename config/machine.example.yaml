@@ -18,4 +18,4 @@ mac: "02:00:00:00:00:01"
 miners:
   xmrig: /usr/local/bin/xmrig
   srbminer: /usr/local/bin/SRBMiner-MULTI
-  wildrig: /usr/local/bin/wildrig-ng
+  wildrig: /usr/local/bin/wildrig-multi

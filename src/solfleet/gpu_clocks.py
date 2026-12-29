@@ -1,8 +1,8 @@
-"""Set AMD GPU clocks for mining.
+"""Hold an AMD GPU at its highest stock clocks while it mines.
 
-raise pins the highest stock core and memory clocks. restore returns the
-card to automatic clocks. The controller uses restore before WildRig starts,
-so a previous pin does not stay in place.
+An R9 380 that stays at the idle memory clock of 150 MHz cannot finish
+ProgPoWZ work, so the pool never sees a share. The highest level in
+pp_dpm_mclk and pp_dpm_sclk is the card's own rated clock, not an overclock.
 """
 
 from __future__ import annotations
