@@ -26,11 +26,10 @@ from solfleet.models import Inventory, Verdict
 from solfleet.permission import evaluate_permission, next_action
 from solfleet.provisioning import apply_client_setup
 from solfleet.runtime_install import (
+    DEFAULT_PRE_POLARIS_RUNTIME,
     amd_needs_pre_polaris_opencl,
     amd_runtime_ready,
-    chosen_pre_polaris_runtime,
     pre_polaris_package_version,
-    usable_pre_polaris_runtime,
 )
 from solfleet.wifi import ensure_client_wifi, push_from_config
 from solfleet.randomx_pages import pages_failed
@@ -528,10 +527,10 @@ class Controller:
         return version.strip() or None
 
     def _maybe_switch_opencl_runtime(self) -> bool:
-        """Install the OpenCL runtime chosen in the app when this PC has an older Radeon card."""
+        """Install the 21.20 ORCA runtime when this PC has an older Radeon card."""
         if self.settings.simulate or self.settings.fixture:
             return False
-        wanted = usable_pre_polaris_runtime(getattr(self.settings, "amd_opencl_runtime", "")) or chosen_pre_polaris_runtime()
+        wanted = DEFAULT_PRE_POLARIS_RUNTIME
         try:
             lspci = subprocess.run(["lspci"], capture_output=True, text=True, check=False, timeout=8).stdout or ""
             clinfo = subprocess.run(["clinfo"], capture_output=True, text=True, check=False, timeout=20).stdout or ""
@@ -540,10 +539,9 @@ class Controller:
         if not amd_needs_pre_polaris_opencl(lspci):
             return False
         version = pre_polaris_package_version(
-            lambda argv: subprocess.run(argv, capture_output=True, text=True, check=False).stdout or "",
-            wanted,
+            lambda argv: subprocess.run(argv, capture_output=True, text=True, check=False).stdout or ""
         )
-        if amd_runtime_ready(lspci, clinfo, "", version, wanted):
+        if amd_runtime_ready(lspci, clinfo, "", version):
             self._runtime_switch_for = None
             return False
         if self._runtime_switch_for == wanted:

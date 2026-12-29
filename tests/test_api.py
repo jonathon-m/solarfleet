@@ -656,34 +656,19 @@ def test_discovered_machine_receives_only_matching_wallets(tmp_path):
         assert "config" not in unknown
 
 
-def test_client_setup_saves_the_r9_380_opencl_runtime(tmp_path):
-    app, service = _app(tmp_path)
+def test_client_setup_has_no_opencl_runtime_choice(tmp_path):
+    app, _service = _app(tmp_path)
     with TestClient(app) as client:
-        refused = client.post(
-            "/api/client-setup",
-            headers={"Authorization": "Bearer fleet-token-unique"},
-            json={"amd_opencl_runtime": "22.40"},
-        )
-        assert refused.status_code == 400
-        assert service.settings.amd_opencl_runtime == "19.50"
+        overview = client.get("/api/overview").json()
+        assert "amd_opencl_runtime" not in overview["client_setup"]
+        assert "amd_opencl_runtimes" not in overview["client_setup"]
         saved = client.post(
             "/api/client-setup",
             headers={"Authorization": "Bearer fleet-token-unique"},
-            json={"amd_opencl_runtime": "21.20"},
+            json={"amd_opencl_runtime": "19.50"},
         )
         assert saved.status_code == 200
-        assert saved.json()["client_setup"]["amd_opencl_runtime"] == "21.20"
-        assert service.settings.amd_opencl_runtime == "21.20"
-        client.post(
-            "/api/v1/machines/rig-tonga/status",
-            headers={"Authorization": "Bearer fleet-token-unique"},
-            json={"machine_id": "rig-tonga", "hardware": {"cpu": True, "gpus": []}},
-        )
-        document = client.get(
-            "/api/v1/permission/rig-tonga",
-            headers={"Authorization": "Bearer fleet-token-unique"},
-        ).json()
-        assert document["config"]["amd_opencl_runtime"] == "21.20"
+        assert "amd_opencl_runtime" not in saved.json()["client_setup"]
 
 
 def test_client_setup_rejects_a_bad_wallet_and_keeps_the_old_one(tmp_path):

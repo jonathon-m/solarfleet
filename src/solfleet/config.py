@@ -53,7 +53,6 @@ class OrchestratorSettings:
     client_poll_seconds: float = 15
     wifi_ssid: str = ""
     wifi_password: str = ""
-    amd_opencl_runtime: str = "19.50"
 
     @classmethod
     def from_mapping(cls, data: dict) -> OrchestratorSettings:
@@ -92,7 +91,6 @@ class ClientSettings:
     secrets_file: str | None = None
     wifi_ssid: str = ""
     wifi_password: str = ""
-    amd_opencl_runtime: str = "19.50"
 
     @classmethod
     def from_file(cls, path: Path) -> ClientSettings:

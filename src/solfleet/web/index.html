@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@380;500;640&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="static/app.css?v=29">
+  <link rel="stylesheet" href="static/app.css?v=30">
 </head>
 <body>
   <script>/*__BOOT__*/</script>
@@ -69,7 +69,7 @@
 
     <details class="panel thresholds">
       <summary>Client setup</summary>
-      <p class="fine">Wallets and these options are the fleet standard. A PC receives the wallets its hardware can use the next time it checks in. The OpenCL runtime applies to an R9 380 or other card older than Polaris. That PC installs the chosen runtime on its next check-in, after it has this controller.</p>
+      <p class="fine">Wallets and these options are the fleet standard. A PC receives the wallets its hardware can use the next time it checks in.</p>
       <form id="client-setup">
         <label>Monero wallet <input name="wallet_xmr" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
         <label>Ravencoin wallet <input name="wallet_rvn" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
@@ -79,7 +79,6 @@
         <label>Zano pool <input name="pool_zano" required></label>
         <label>Wi-Fi network <input name="wifi_ssid" maxlength="32" autocomplete="off"></label>
         <label>Wi-Fi password <input name="wifi_password" type="password" autocomplete="off" placeholder="Leave blank to keep"></label>
-        <label>R9 380 OpenCL runtime <select name="amd_opencl_runtime"></select></label>
         <label>Reserve cores <input name="reserve_cores" type="number" min="0" max="64" required></label>
         <label>Poll seconds <input name="client_poll_seconds" type="number" min="1" max="300" required></label>
         <div class="checks">
@@ -109,6 +108,6 @@
 
   </main>
 
-  <script src="static/app.js?v=43"></script>
+  <script src="static/app.js?v=44"></script>
 </body>
 </html>

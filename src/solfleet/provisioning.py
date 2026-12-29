@@ -7,11 +7,6 @@ from pathlib import Path
 import yaml
 
 from solfleet.miners import POOL_RE, WALLET_RE, ZANO_WALLET_RE
-from solfleet.runtime_install import (
-    DEFAULT_PRE_POLARIS_RUNTIME,
-    PRE_POLARIS_RUNTIME_CHOICES,
-    usable_pre_polaris_runtime,
-)
 from solfleet.wifi import usable_wifi
 
 COINS = ("XMR", "RVN", "ZANO")
@@ -40,7 +35,6 @@ APPLIED_KEYS = (
     "cpu_enabled",
     "gpu_enabled",
     "poll_interval_seconds",
-    "amd_opencl_runtime",
 )
 
 
@@ -156,8 +150,6 @@ def assign_config(settings, devices: dict) -> dict:
         "missing_wallets": missing_wallet,
         "missing_pools": missing_pool,
         "wifi": _wifi_config(settings),
-        "amd_opencl_runtime": usable_pre_polaris_runtime(getattr(settings, "amd_opencl_runtime", ""))
-        or DEFAULT_PRE_POLARIS_RUNTIME,
     }
 
 
@@ -227,11 +219,6 @@ def public_client_setup(settings) -> dict:
         "client_poll_seconds": float(settings.client_poll_seconds),
         "wifi_ssid": str(getattr(settings, "wifi_ssid", "") or ""),
         "wifi_set": bool(str(getattr(settings, "wifi_ssid", "") or "").strip()),
-        "amd_opencl_runtime": usable_pre_polaris_runtime(getattr(settings, "amd_opencl_runtime", ""))
-        or DEFAULT_PRE_POLARIS_RUNTIME,
-        "amd_opencl_runtimes": [
-            {"version": version, "label": label} for version, label in PRE_POLARIS_RUNTIME_CHOICES
-        ],
     }
 
 
@@ -245,9 +232,6 @@ def apply_client_setup(settings, payload: object) -> str | None:
     settings.wallets = usable_wallets(config.get("wallets"))
     settings.pools = usable_pools(config.get("pools"))
     _apply_numbers(settings, config)
-    chosen = usable_pre_polaris_runtime(config.get("amd_opencl_runtime"))
-    if chosen:
-        settings.amd_opencl_runtime = chosen
     _persist(settings)
     coins = list(settings.wallets)
     if coins:
@@ -269,8 +253,6 @@ def profile_from_settings(settings) -> dict:
         "client_poll_seconds": float(settings.client_poll_seconds),
         "wifi_ssid": str(getattr(settings, "wifi_ssid", "") or ""),
         "wifi_password": str(getattr(settings, "wifi_password", "") or ""),
-        "amd_opencl_runtime": usable_pre_polaris_runtime(getattr(settings, "amd_opencl_runtime", ""))
-        or DEFAULT_PRE_POLARIS_RUNTIME,
     }
 
 
@@ -354,11 +336,6 @@ def update_profile(settings, data: dict) -> None:
             if parsed is None:
                 raise ValueError("The Wi-Fi network name must be 1 to 32 characters.")
             settings.wifi_ssid, settings.wifi_password = parsed
-    if "amd_opencl_runtime" in data:
-        chosen = usable_pre_polaris_runtime(data.get("amd_opencl_runtime"))
-        if chosen is None:
-            raise ValueError("Choose an OpenCL runtime from the list.")
-        settings.amd_opencl_runtime = chosen
 
 
 def load_applied_file(secrets_file: str | None) -> dict:
@@ -409,8 +386,6 @@ def _persist(settings) -> None:
         "cpu_enabled": settings.cpu_enabled,
         "gpu_enabled": settings.gpu_enabled,
         "poll_interval_seconds": settings.poll_interval_seconds,
-        "amd_opencl_runtime": usable_pre_polaris_runtime(getattr(settings, "amd_opencl_runtime", ""))
-        or DEFAULT_PRE_POLARIS_RUNTIME,
     }
     applied_path = path.with_name("applied.yaml")
     applied_path.write_text(yaml.safe_dump(applied, sort_keys=False), encoding="utf-8")
