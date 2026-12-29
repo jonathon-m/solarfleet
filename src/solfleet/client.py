@@ -574,7 +574,12 @@ class Controller:
         return {
             "cpu": True,
             "gpus": [
-                {"vendor": gpu.vendor, "runtime_ok": gpu.runtime_ok, "memory_mb": gpu.memory_mb}
+                {
+                    "vendor": gpu.vendor,
+                    "model": gpu.model,
+                    "runtime_ok": gpu.runtime_ok,
+                    "memory_mb": gpu.memory_mb,
+                }
                 for gpu in self.inventory.gpus
                 if gpu.vendor in {"nvidia", "amd"}
             ],

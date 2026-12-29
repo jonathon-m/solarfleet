@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from solfleet.gpu_support import WILDRIG_AMD
 from solfleet.miners import POOL_RE, WALLET_RE, ZANO_WALLET_RE
 from solfleet.wifi import usable_wifi
 
@@ -82,14 +83,21 @@ def parse_devices(payload: object) -> dict | None:
         if vendor not in {"nvidia", "amd"}:
             continue
         memory = item.get("memory_mb")
+        model = item.get("model")
         gpus.append(
             {
                 "vendor": vendor,
+                "model": model if isinstance(model, str) else "",
                 "runtime_ok": item.get("runtime_ok") is True,
                 "memory_mb": memory if isinstance(memory, int) else None,
             }
         )
     return {"cpu": hardware.get("cpu") is True, "gpus": gpus}
+
+
+def _idle_gcn_card(gpu: dict) -> bool:
+    model = gpu.get("model")
+    return gpu.get("vendor") == "amd" and isinstance(model, str) and WILDRIG_AMD.search(model) is not None
 
 
 def coins_for_devices(devices: dict, *, cpu_enabled: bool, gpu_enabled: bool) -> list[str]:
@@ -100,7 +108,9 @@ def coins_for_devices(devices: dict, *, cpu_enabled: bool, gpu_enabled: bool) ->
         ready = [
             gpu.get("memory_mb")
             for gpu in devices.get("gpus") or []
-            if gpu.get("runtime_ok") and isinstance(gpu.get("memory_mb"), int)
+            if gpu.get("runtime_ok")
+            and isinstance(gpu.get("memory_mb"), int)
+            and not _idle_gcn_card(gpu)
         ]
         zano_floor = GPU_COIN_MEMORY_MB["ZANO"]
         rvn_floor = GPU_COIN_MEMORY_MB["RVN"]

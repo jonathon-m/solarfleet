@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from solfleet.gpu_support import srbminer_supports, wildrig_supports
+from solfleet.gpu_support import srbminer_supports, wildrig_card, wildrig_supports
 from solfleet.models import Catalog, GpuInfo, Inventory, SelectionResult, WorkloadChoice, WorkloadSpec
 
 
@@ -76,6 +76,11 @@ def select_workloads(
     if gpu_enabled:
         for gpu in inventory.gpus:
             if gpu.vendor in {"nvidia", "amd"} and gpu.runtime_ok:
+                if wildrig_card(gpu):
+                    notes.append(
+                        f"Skipped AMD {gpu.model}: this card did not produce valid hashes."
+                    )
+                    continue
                 groups.setdefault(gpu.vendor, []).append(gpu)
             elif gpu.vendor in {"nvidia", "amd"} and not gpu.runtime_ok:
                 notes.append(

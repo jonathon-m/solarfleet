@@ -161,7 +161,7 @@ def test_a_card_under_2gb_does_not_mine_a_gpu_coin():
     inventory = Inventory(
         cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
         memory_mb=16000,
-        gpus=[GpuInfo("amd", "Radeon R9 380", 0, 1024, "rocm", True)],
+        gpus=[GpuInfo("nvidia", "NVIDIA GeForce GTX 750 Ti", 0, 1024, "580", True)],
     )
     chosen = select_workloads(
         inventory,
@@ -180,7 +180,7 @@ def test_a_2gb_or_4gb_card_mines_zano():
         inventory = Inventory(
             cpu=CpuInfo("Intel Core i5-6600K", 4, 4, l3_kb=6144),
             memory_mb=16000,
-            gpus=[GpuInfo("amd", "Radeon R9 380", 0, memory_mb, "rocm", True)],
+            gpus=[GpuInfo("nvidia", "NVIDIA GeForce GTX 1050", 0, memory_mb, "580", True)],
         )
         result = select_workloads(
             inventory,
@@ -191,25 +191,25 @@ def test_a_2gb_or_4gb_card_mines_zano():
         )
         assert result.chosen[0].coin == "ZANO"
         assert result.chosen[0].algorithm == "progpow_zano"
-        assert result.chosen[0].miner == "wildrig"
+        assert result.chosen[0].miner == "srbminer"
 
 
-def test_an_r9_380_needs_wildrig():
+def test_an_r9_380_stays_idle():
     catalog = load_catalog()
     inventory = Inventory(
         cpu=CpuInfo("Intel Core i5-6600K", 4, 4, l3_kb=6144),
         memory_mb=16000,
         gpus=[GpuInfo("amd", "Radeon R9 285/380", 0, 4096, "amdgpu", True)],
     )
-    missing = select_workloads(
+    idle = select_workloads(
         inventory,
         catalog,
-        installed_miners={"srbminer"},
+        installed_miners={"srbminer", "wildrig"},
         allow_concurrent=False,
         cpu_enabled=False,
     )
-    assert missing.chosen == []
-    assert any("wildrig is not installed" in note for note in missing.notes)
+    assert idle.chosen == []
+    assert any("did not produce valid hashes" in note for note in idle.notes)
 
     mixed = Inventory(
         cpu=CpuInfo("AMD Ryzen 5 5600 6-Core Processor", 6, 12),
@@ -226,11 +226,10 @@ def test_an_r9_380_needs_wildrig():
         allow_concurrent=True,
         cpu_enabled=False,
     )
-    by_miner = {item.miner: item for item in result.chosen}
-    assert by_miner["srbminer"].coin == "RVN"
-    assert by_miner["srbminer"].device_indices == [0]
-    assert by_miner["wildrig"].coin == "ZANO"
-    assert by_miner["wildrig"].device_indices == [1]
+    assert [item.miner for item in result.chosen] == ["srbminer"]
+    assert result.chosen[0].coin == "RVN"
+    assert result.chosen[0].device_indices == [0]
+    assert any("did not produce valid hashes" in note for note in result.notes)
 
 
 def test_a_6gb_card_mines_zano():

@@ -2,8 +2,8 @@
 
 SRBMiner-MULTI 3.9.9 lists Pascal and newer NVIDIA cards, and AMD cards from
 the RX 470 upward, plus Vega, RDNA, and BC-250. GCN 2 and GCN 3 Radeon cards
-are outside that list. WildRig Multi 0.52.3 can mine KawPow and ProgPowZ on those
-older cards.
+are outside that list. Those GCN 2 and GCN 3 cards are left idle: no miner
+produced valid Zano hashes on the R9 380.
 """
 
 from __future__ import annotations
@@ -32,6 +32,11 @@ def srbminer_supports(gpu: GpuInfo) -> bool:
     return gpu.vendor in {"nvidia", "amd"}
 
 
-def wildrig_supports(gpu: GpuInfo) -> bool:
-    """True for a card WildRig can mine when SRBMiner cannot."""
+def wildrig_card(gpu: GpuInfo) -> bool:
+    """True for a GCN card SRBMiner does not list."""
     return gpu.vendor == "amd" and WILDRIG_AMD.search(gpu.model) is not None
+
+
+def wildrig_supports(gpu: GpuInfo) -> bool:
+    """These cards stay idle. No tried miner produced valid Zano hashes."""
+    return False
